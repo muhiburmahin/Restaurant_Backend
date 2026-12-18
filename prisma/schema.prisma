@@ -1,0 +1,2445 @@
+// ============================================================
+// Ember & Oak — Restaurant Website Backend
+// SINGLE-RESTAURANT build (scope decision 17 Dec 2026): no multi-tenancy,
+/// no tenantId columns. Location stays as a model (one seeded location,
+/// design second-location readiness) so a later conversion stays feasible.
+// Prisma schema (PostgreSQL) — designed FIRST, before any module code.
+// Source of truth: Ember & Oak UI/UX design spec + handover (42 frames,
+// 27 screen groups, 37 named modules), 17 Dec 2026.
+//
+// Design rules used in this schema:
+//  - Money is ALWAYS integer cents (field name ends with "Cents").
+//    Example: $25.00 = 2500. Never Float for money.
+//  - Percent rates that need decimals (tax 8.875%) are stored as
+//    basis points x100 in settings JSON, or Int "Bps" fields
+//    (8.875% = 888 bps approx. is NOT exact, so tax uses
+//    taxRateMilliPercent = 8875 meaning 8.875%).
+//  - Every public reference code from the design is a unique field:
+//    EO-RES-####, EO-ORD-####, EO-PD-####, EO-CAT-####, EO-EVT-####,
+//    EO-RSVP-####, EO-APP-####, EO-MSG-####, EO-CORP-####, EO-GIFT-####.
+//  - Guest-first flows: orders/reservations/enquiries keep guestName +
+//    guestPhone on the row; userId is OPTIONAL (account is optional).
+//  - Nothing the design shows as admin-editable is hardcoded in code:
+//    hours, policy, tax, fees, content, menu, suites, packages, events,
+//    FAQs, gallery, team, press, legal pages all live in tables/settings.
+//  - Soft delete (deletedAt) on content/menu/customer-facing entities
+//    that must keep history (archive, not erase — per Menu Manager spec).
+//  - AuditLog records who changed what (Settings spec).
+//  - Sample/demo data is seeded and labelled; press quotes and legal
+//    copy stay owner-supplied placeholders (never invented).
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+/// Deny-by-default RBAC (Dashboard/Settings spec):
+/// OWNER = everything, MANAGER = operations + reports,
+/// HOST = reservations/waitlist/pickup handoff, KITCHEN = orders/86 board,
+/// STAFF = limited, CUSTOMER = own account only.
+enum RoleName {
+  OWNER
+  ADMIN
+  MANAGER
+  HOST
+  KITCHEN
+  STAFF
+  CUSTOMER
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum OrderType {
+  PICKUP
+  DELIVERY
+}
+
+/// Orders pipeline (Admin Orders frame):
+/// NEW -> ACCEPTED -> PREPARING -> READY -> OUT_FOR_DELIVERY -> DELIVERED
+/// pickup ends READY -> COLLECTED. CANCELLED from any early state.
+enum OrderStatus {
+  NEW
+  ACCEPTED
+  PREPARING
+  READY
+  OUT_FOR_DELIVERY
+  DELIVERED
+  COLLECTED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PAID
+  PAY_AT_PICKUP
+  DEPOSIT_HELD
+  DEPOSIT_FORFEITED
+  REFUNDED
+  PARTIALLY_REFUNDED
+  FAILED
+}
+
+enum PaymentProvider {
+  STRIPE
+  CASH
+  CARD_AT_COUNTER
+  GIFT_CARD
+  LOYALTY_POINTS
+  STUB_DEMO
+}
+
+enum PaymentPurpose {
+  ORDER
+  RESERVATION_DEPOSIT
+  GIFT_CARD_PURCHASE
+  EVENT_TICKET
+  ENQUIRY_DEPOSIT
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  SEATED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum ReservationSource {
+  DIRECT_WEB
+  PHONE
+  GOOGLE
+  WALK_IN
+  ADMIN
+}
+
+enum WaitlistStatus {
+  WAITING
+  NOTIFIED
+  CLAIMED
+  SEATED
+  LEFT
+  EXPIRED
+  REMOVED
+}
+
+enum MenuItemStatus {
+  LIVE
+  SOLD_OUT
+  HIDDEN
+  ARCHIVED
+}
+
+enum DietaryTagCode {
+  VEGETARIAN
+  VEGAN
+  GLUTEN_FREE
+  SPICY
+}
+
+enum AllergenCode {
+  NUTS
+  DAIRY
+  GLUTEN
+  SHELLFISH
+  EGG
+  SOY
+}
+
+enum DishBadge {
+  NEW
+  POPULAR
+  CHEFS_PICK
+  SIGNATURE
+}
+
+enum PromoType {
+  PERCENT
+  FIXED_AMOUNT
+  FREE_DELIVERY
+}
+
+enum EnquiryType {
+  PRIVATE_DINING
+  CATERING
+  EVENT_HOSTING
+  CORPORATE_GIFT
+  MEDIA_PRESS
+  CONTACT
+}
+
+/// Enquiries Inbox pipeline: NEW -> CONTACTED -> QUOTED -> BOOKED / LOST
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  QUOTED
+  BOOKED
+  LOST
+  SPAM
+  ARCHIVED
+}
+
+enum EventCategory {
+  TASTING
+  CHEFS_TABLE
+  CLASS
+  FREE
+  SPECIAL
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  SOLD_OUT
+  CANCELLED
+  PAST
+}
+
+enum EventBookingStatus {
+  CONFIRMED
+  WAITLISTED
+  CANCELLED
+  ATTENDED
+  NO_SHOW
+  PENDING_PAYMENT
+}
+
+enum GiftCardStatus {
+  ACTIVE
+  PARTIALLY_REDEEMED
+  FULLY_REDEEMED
+  DISABLED
+}
+
+enum GiftCardDeliveryMethod {
+  EMAIL_NOW
+  EMAIL_SCHEDULED
+  PRINT_AT_HOME
+}
+
+enum GiftCardTxnType {
+  ISSUE
+  REDEEM
+  REFUND
+  ADJUSTMENT
+}
+
+enum LoyaltyTxnType {
+  WELCOME
+  EARN_ORDER
+  EARN_RESERVATION
+  EARN_EVENT
+  REDEEM
+  BIRTHDAY
+  ADMIN_ADJUST
+  EXPIRE
+}
+
+enum LoyaltyTier {
+  MEMBER
+  REGULAR
+  VIP
+}
+
+enum ReviewStatus {
+  PENDING
+  PUBLISHED
+  FLAGGED
+  HIDDEN
+  REJECTED
+}
+
+enum ReviewSource {
+  DIRECT_BOOKING
+  GOOGLE
+  TRIPADVISOR
+  OTHER
+}
+
+enum GalleryCategory {
+  FOOD
+  ROOM
+  BAR
+  EVENTS
+}
+
+enum Department {
+  KITCHEN
+  FRONT_OF_HOUSE
+  BAR
+  MANAGEMENT
+}
+
+enum JobType {
+  FULL_TIME
+  PART_TIME
+  SEASONAL
+}
+
+enum ApplicationStatus {
+  NEW
+  REVIEWING
+  INTERVIEW
+  HIRED
+  REJECTED
+}
+
+enum ContactTopic {
+  RESERVATION_HELP
+  PRIVATE_DINING
+  CATERING
+  LOST_AND_FOUND
+  FEEDBACK
+  OTHER
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+  STUBBED
+  SKIPPED_NO_CONSENT
+}
+
+enum ContentPageKey {
+  HOME
+  STORY
+  VISIT
+  LOYALTY
+  PRESS
+  PRIVACY
+  TERMS
+  FOOTER
+  ANNOUNCEMENT
+}
+
+// ============================================================
+// IDENTITY: users, auth tokens, customer profile/preferences
+// (Login / Register / Forgot / My Account / Admin Customers /
+//  Settings staff & roles)
+// ============================================================
+
+model User {
+  id              String     @id @default(cuid())
+  email           String     @unique
+  phone           String?    @unique
+  passwordHash    String
+  firstName       String
+  lastName        String?
+  role            RoleName   @default(CUSTOMER)
+  status          UserStatus @default(ACTIVE)
+  avatarUrl       String?
+  lastActiveAt    DateTime?
+  emailVerifiedAt DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  deletedAt       DateTime?
+
+  profile            CustomerProfile?
+  loyaltyAccount     LoyaltyAccount?
+  refreshTokens      RefreshToken[]
+  passwordResets     PasswordResetToken[]
+  orders             Order[]
+  reservations       Reservation[]
+  eventBookings      EventBooking[]
+  reviews            Review[]
+  reviewHelpfulVotes ReviewHelpfulVote[]
+  auditLogs          AuditLog[]               @relation("AuditActor")
+  assignedEnquiries  Enquiry[]                @relation("EnquiryAssignee")
+  checklistItems     ChecklistItem[]          @relation("ChecklistDoneBy")
+  suspendedAt        DateTime?
+  failedLoginCount   Int                      @default(0)
+  lockedUntil        DateTime?
+  passwordChangedAt  DateTime?
+  lastLoginAt        DateTime?
+  /// MFA is optional-ready only (scope decision 17 Dec 2026): nullable
+  /// secret field, no TOTP endpoints built yet.
+  mfaSecret          String?
+  mfaEnabledAt       DateTime?
+  userRoles          UserRole[]
+  authSessions       AuthSession[]
+  staffProfile       StaffProfile?
+  invitationsSent    Invitation[]             @relation("InvitationInviter")
+  emailVerifications EmailVerificationToken[]
+  consentRecords     ConsentRecord[]
+  exportJobs         ExportJob[]
+  reservationGuests  ReservationGuest[]
+  contactMessages    ContactMessage[]
+
+  @@index([role, status])
+  @@index([deletedAt])
+  @@index([role, deletedAt, createdAt])
+}
+
+/// My Account preferences + Admin Customers detail panel.
+/// Consent is separate for SMS and email (design rule).
+model CustomerProfile {
+  id                 String           @id @default(cuid())
+  userId             String           @unique
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dietaryTags        DietaryTagCode[]
+  allergenNotes      String?
+  seatingPreference  String?
+  birthday           DateTime?
+  anniversary        DateTime?
+  consentSms         Boolean          @default(false) // opt-in only, never fabricated (audit C6)
+  consentEmail       Boolean          @default(false)
+  tags               String[]         @default([])
+  adminNotes         String?
+  noShowCount        Int              @default(0)
+  visitCount         Int              @default(0)
+  lifetimeSpendCents Int              @default(0)
+  lastVisitAt        DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@index([lifetimeSpendCents])
+  @@index([visitCount])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ipAddress String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// Staff invite (Settings: invite with role + expiry, exact validation)
+model StaffInvite {
+  id          String    @id @default(cuid())
+  email       String
+  role        RoleName
+  tokenHash   String    @unique
+  invitedById String?
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([email])
+}
+
+// ============================================================
+// RESTAURANT CORE: locations, hours, settings, CMS content
+// (Visit / Home status strip / Admin Settings / multi-location)
+// Single source of truth: walkInWaitMinutes, open/closed state,
+// hours and policy are read by Home, Visit, Mobile bar, Dashboard.
+// ============================================================
+
+model Location {
+  id                String    @id @default(cuid())
+  slug              String    @unique
+  name              String
+  addressLine1      String
+  addressLine2      String?
+  city              String
+  state             String?
+  postalCode        String?
+  country           String    @default("US")
+  phone             String
+  email             String?
+  latitude          Float?
+  longitude         Float?
+  timezone          String    @default("America/New_York")
+  isFlagship        Boolean   @default(true)
+  isComingSoon      Boolean   @default(false)
+  isActive          Boolean   @default(true)
+  // Live status strip (Dashboard-owned, guest pages read same value)
+  walkInWaitMinutes Int       @default(25)
+  walkInWaitVisible Boolean   @default(true)
+  parkingInfo       String?
+  transitInfo       String?
+  accessibilityInfo String?
+  sortOrder         Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  openingHours         OpeningHour[]
+  specialDates         SpecialDate[]
+  areas                DiningArea[]
+  reservations         Reservation[]
+  orders               Order[]
+  waitlist             WaitlistEntry[]
+  events               Event[]
+  suites               Suite[]
+  settings             LocationSettings?
+  servicePeriods       ServicePeriod[]
+  reservationPolicies  ReservationPolicy[]
+  cancellationPolicies CancellationPolicy[]
+  taxConfigurations    TaxConfiguration[]
+  feeConfigurations    FeeConfiguration[]
+  tableCombinations    TableCombination[]
+  staffProfiles        StaffProfile[]
+  menus                Menu[]
+
+  @@index([isActive, sortOrder])
+}
+
+/// Venue hours vs kitchen hours are separate (Visit spec).
+/// dayOfWeek: 0=Sunday ... 6=Saturday. Canonical sample: Monday closed.
+model OpeningHour {
+  id           String   @id @default(cuid())
+  locationId   String
+  location     Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  dayOfWeek    Int
+  isClosed     Boolean  @default(false)
+  venueOpen    String? // "17:00" local time
+  venueClose   String? // "23:00"
+  kitchenOpen  String?
+  kitchenClose String? // last seating / kitchen until
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([locationId, dayOfWeek])
+}
+
+/// Holiday / special dates (Settings: add/remove, guest preview)
+model SpecialDate {
+  id           String   @id @default(cuid())
+  locationId   String
+  location     Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  date         DateTime @db.Date
+  label        String
+  isClosed     Boolean  @default(false)
+  venueOpen    String?
+  venueClose   String?
+  kitchenClose String?
+  note         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([locationId, date])
+}
+
+/// All admin-editable policy/config in one place (Settings frame).
+/// One row per key, JSON value, grouped for the settings nav.
+/// Examples of keys:
+///  reservations.policy  {bookingWindowDays:30, maxOnlinePartySize:8,
+///    depositPerGuestCents:2500, depositPartyThreshold:6,
+///    depositAreas:["chefs-counter"], freeCancelHours:24,
+///    graceMinutes:15, waitlistHoldMinutes:10, waitlistExtensionMinutes:5,
+///    dressCode, childrenPolicy}
+///  ordering.config      {orderingEnabled, pickupEnabled, deliveryEnabled,
+///    deliveryFeeCents, deliveryMinimumCents, deliveryRadiusMiles,
+///    deliveryEtaMinutes, freeDeliveryThresholdCents, prepMinutesDefault,
+///    taxRateMilliPercent:8875, tipOptionsPercent:[15,18,20],
+///    commissionRatePercent:25, cardFeePercent:2.9}
+///  dashboard.controls   {reservationsOpen, orderingPaused, deliveryOn}
+///  notifications.config {quietHours, matrix per event/channel}
+///  loyalty.config       {earnPointsPerDollar:1, redeemPoints:500,
+///    redeemValueCents:2500, welcomePoints:100, tiers:[...]}
+///  giftcards.config     {amountOptionsCents:[2500,5000,...],
+///    customMinCents:1000, customMaxCents:100000, neverExpires:true}
+///  site.identity        {restaurantName, tagline, socialLinks, seo}
+model SiteSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  group       String
+  label       String
+  description String?
+  value       Json
+  isPublic    Boolean  @default(false) // safe to expose to guest frontend
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  /// Optimistic concurrency: admin updates must match + increment.
+  version     Int      @default(1)
+
+  @@index([group])
+}
+
+/// CMS content blocks: Story, Press (placeholder), Privacy/Terms
+/// (placeholder legal copy), announcement strip, footer, loyalty copy.
+/// Owner edits in admin; nothing guest-visible is hardcoded.
+model ContentBlock {
+  id            String         @id @default(cuid())
+  pageKey       ContentPageKey
+  blockKey      String
+  title         String?
+  body          String?        @db.Text
+  data          Json?
+  imageUrl      String?
+  isPlaceholder Boolean        @default(false) // press/legal owner-supplied
+  isPublished   Boolean        @default(true)
+  sortOrder     Int            @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  deletedAt     DateTime?
+
+  @@unique([pageKey, blockKey])
+  @@index([pageKey, sortOrder])
+  @@index([pageKey, isPublished, sortOrder])
+}
+
+// ============================================================
+// MENU + ORDERING
+// (Menu, Dish Quick View, Cart/Checkout, Admin Menu Manager,
+//  Admin Orders, 86 board, promo, allergen/dietary filters)
+// ============================================================
+
+model MenuCategory {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  name        String // Breakfast / Lunch / Dinner / Drinks / Desserts / Tasting
+  description String?
+  sortOrder   Int       @default(0)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  menuSectionId String?
+  menuSection   MenuSection? @relation(fields: [menuSectionId], references: [id])
+  items         MenuItem[]
+
+  @@index([menuSectionId])
+  @@index([sortOrder])
+}
+
+model MenuItem {
+  id             String           @id @default(cuid())
+  categoryId     String
+  category       MenuCategory     @relation(fields: [categoryId], references: [id])
+  slug           String           @unique
+  name           String
+  description    String?
+  ingredients    String?
+  priceCents     Int
+  costPriceCents Int? // admin margin reports (never public)
+  imageUrl       String?
+  imageAlt       String?
+  imageCredit    String?
+  status         MenuItemStatus   @default(LIVE)
+  dietaryTags    DietaryTagCode[]
+  allergens      AllergenCode[]
+  badges         DishBadge[]
+  isSignature    Boolean          @default(false)
+  orderableFor   OrderType[]      @default([PICKUP, DELIVERY])
+  dineInOnly     Boolean          @default(false)
+  prepMinutes    Int              @default(15)
+  spiceLevels    String[]         @default([]) // e.g. ["Mild","Medium","Hot"]
+  availableDays  Int[]            @default([]) // 0-6, empty = every day
+  availableFrom  String? // "17:00"
+  availableTo    String?
+  sortOrder      Int              @default(0)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  deletedAt      DateTime? // archive, not erase (order history keeps FK)
+
+  modifierGroups        ModifierGroup[]
+  orderItems            OrderItem[]
+  menuSectionId         String?
+  menuSection           MenuSection?               @relation(fields: [menuSectionId], references: [id])
+  variants              MenuItemVariant[]
+  itemModifierGroups    MenuItemModifierGroup[]
+  itemAllergens         MenuItemAllergen[]
+  itemDietaryTags       MenuItemDietaryTag[]
+  availabilitySchedules MenuAvailabilitySchedule[]
+  /// Optimistic concurrency: admin updates must match + increment.
+  version               Int                        @default(1)
+
+  @@index([categoryId, status, sortOrder])
+  @@index([status, sortOrder, name])
+  @@index([menuSectionId])
+}
+
+/// Dish modifiers (quick view: spice level, add-ons, cooking temp)
+model ModifierGroup {
+  id         String                  @id @default(cuid())
+  menuItemId String?
+  menuItem   MenuItem?               @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  itemLinks  MenuItemModifierGroup[]
+  name       String // "Spice level", "Add-ons"
+  isRequired Boolean                 @default(false)
+  minSelect  Int                     @default(0)
+  maxSelect  Int                     @default(1)
+  sortOrder  Int                     @default(0)
+  options    ModifierOption[]
+
+  @@index([menuItemId])
+}
+
+model ModifierOption {
+  id                 String              @id @default(cuid())
+  groupId            String
+  group              ModifierGroup       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name               String
+  priceDeltaCents    Int                 @default(0)
+  isAvailable        Boolean             @default(true)
+  sortOrder          Int                 @default(0)
+  orderItemModifiers OrderItemModifier[]
+
+  @@index([groupId, sortOrder])
+}
+
+model PromoCode {
+  id               String    @id @default(cuid())
+  code             String    @unique
+  type             PromoType
+  percentOff       Int? // for PERCENT, 1-100
+  amountOffCents   Int? // for FIXED_AMOUNT
+  minSubtotalCents Int       @default(0)
+  maxDiscountCents Int?
+  startsAt         DateTime?
+  endsAt           DateTime?
+  usageLimit       Int?
+  usedCount        Int       @default(0)
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  orders Order[]
+}
+
+/// Guest checkout: guestName + guestPhone required, email optional,
+/// account optional (userId nullable). Stacking rule from handoff:
+/// promo -> gift card -> loyalty points. Total reconciles to the cent.
+model Order {
+  id                      String        @id @default(cuid())
+  code                    String        @unique // EO-ORD-####
+  locationId              String?
+  location                Location?     @relation(fields: [locationId], references: [id])
+  userId                  String?
+  user                    User?         @relation(fields: [userId], references: [id])
+  guestName               String
+  guestPhone              String
+  guestEmail              String?
+  type                    OrderType
+  status                  OrderStatus   @default(NEW)
+  scheduledFor            DateTime? // null = ASAP
+  promisedAt              DateTime?
+  prepMinutes             Int?
+  // Money breakdown, integer cents, exactly as Checkout summary shows
+  subtotalCents           Int
+  discountCents           Int           @default(0)
+  taxRateMilliPercent     Int // snapshot, e.g. 8875 = 8.875%
+  taxCents                Int
+  deliveryFeeCents        Int           @default(0)
+  tipCents                Int           @default(0) // none pre-selected by design
+  giftCardAppliedCents    Int           @default(0)
+  pointsRedeemed          Int           @default(0)
+  pointsValueCents        Int           @default(0)
+  totalCents              Int
+  // Commissionable base for Reports: excl. tax/tip/delivery/gift
+  commissionableBaseCents Int           @default(0)
+  promoCodeId             String?
+  promoCode               PromoCode?    @relation(fields: [promoCodeId], references: [id])
+  giftCardId              String?
+  giftCard                GiftCard?     @relation(fields: [giftCardId], references: [id])
+  paymentStatus           PaymentStatus @default(UNPAID)
+  // Delivery
+  deliveryAddress         Json? // {line1,line2,city,state,postalCode,note}
+  driverName              String?
+  pickupCode              String?
+  allergyNote             String?
+  customerNote            String?
+  cancelReason            String?
+  refundStatus            String?
+  loyaltyPointsEarned     Int           @default(0)
+  placedAt                DateTime      @default(now())
+  acceptedAt              DateTime?
+  readyAt                 DateTime?
+  completedAt             DateTime?
+  cancelledAt             DateTime?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  items               OrderItem[]
+  payments            Payment[]
+  giftCardRedemptions GiftCardRedemption[]
+  refunds             Refund[]
+  /// Optimistic concurrency: admin updates must match + increment.
+  version             Int                  @default(1)
+
+  @@index([status, placedAt])
+  @@index([placedAt])
+  @@index([guestPhone])
+  @@index([userId])
+}
+
+model OrderItem {
+  id             String              @id @default(cuid())
+  orderId        String
+  order          Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId     String?
+  menuItem       MenuItem?           @relation(fields: [menuItemId], references: [id])
+  nameSnapshot   String // dish name at order time (menu can change later)
+  unitPriceCents Int
+  quantity       Int
+  modifiers      Json? // [{group, option, priceDeltaCents}]
+  note           String? // item note / allergy note
+  lineTotalCents Int
+  createdAt      DateTime            @default(now())
+  itemModifiers  OrderItemModifier[]
+
+  @@index([orderId])
+  @@index([menuItemId])
+}
+
+/// One row per payment attempt/charge (Stripe, deposit hold, refund).
+/// Card numbers are NEVER stored; only provider references.
+model Payment {
+  id             String           @id @default(cuid())
+  purpose        PaymentPurpose
+  provider       PaymentProvider  @default(STUB_DEMO)
+  status         PaymentStatus    @default(PENDING)
+  amountCents    Int
+  currency       String           @default("usd")
+  providerRef    String? // Stripe PaymentIntent id etc.
+  providerMeta   Json?
+  orderId        String?
+  order          Order?           @relation(fields: [orderId], references: [id])
+  reservationId  String?
+  reservation    Reservation?     @relation(fields: [reservationId], references: [id])
+  giftCardId     String?
+  giftCard       GiftCard?        @relation(fields: [giftCardId], references: [id])
+  eventBookingId String?
+  eventBooking   EventBooking?    @relation(fields: [eventBookingId], references: [id])
+  enquiryId      String?
+  enquiry        Enquiry?         @relation(fields: [enquiryId], references: [id])
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  attempts       PaymentAttempt[]
+  refunds        Refund[]
+
+  @@index([purpose, status])
+  @@index([providerRef])
+  @@index([createdAt])
+  @@index([purpose, createdAt])
+  @@index([orderId])
+  @@index([reservationId])
+  @@index([giftCardId])
+  @@index([eventBookingId])
+  @@index([enquiryId])
+}
+
+// ============================================================
+// RESERVATIONS + WAITLIST
+// (Reservations flow, Waitlist, Admin Reservations, Dashboard)
+// Policy canon: deposit $25/guest for parties 6+ and Chef's Counter,
+// free cancel 24h ahead, no-show forfeits, bookings open 30 days,
+// online party max 8 (>8 routes to Private/Enquiries), Mon closed.
+// Values themselves live in SiteSetting "reservations.policy".
+// ============================================================
+
+model DiningArea {
+  id              String    @id @default(cuid())
+  locationId      String
+  location        Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  slug            String // dining-room / bar / patio / chefs-counter
+  name            String
+  capacity        Int // seats; slot availability sums party sizes
+  requiresDeposit Boolean   @default(false) // Chef's Counter
+  sortOrder       Int       @default(0)
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  tables            RestaurantTable[]
+  reservations      Reservation[]
+  waitlist          WaitlistEntry[]
+  tableCombinations TableCombination[]
+
+  @@unique([locationId, slug])
+}
+
+model RestaurantTable {
+  id        String     @id @default(cuid())
+  areaId    String
+  area      DiningArea @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  label     String // "T12"
+  seats     Int
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  reservations       Reservation[]
+  isCombinable       Boolean                  @default(true)
+  minSeats           Int?
+  maxSeats           Int?
+  combinationMembers TableCombinationMember[]
+  reservationTables  ReservationTable[]
+
+  @@unique([areaId, label])
+}
+
+model Reservation {
+  id                   String            @id @default(cuid())
+  code                 String            @unique // EO-RES-####
+  locationId           String?
+  location             Location?         @relation(fields: [locationId], references: [id])
+  areaId               String
+  area                 DiningArea        @relation(fields: [areaId], references: [id])
+  tableId              String?
+  table                RestaurantTable?  @relation(fields: [tableId], references: [id])
+  userId               String?
+  user                 User?             @relation(fields: [userId], references: [id])
+  guestName            String
+  guestPhone           String
+  guestEmail           String? // Optional by design
+  partySize            Int
+  date                 DateTime          @db.Date
+  time                 String // "19:30" local slot time
+  startsAt             DateTime // full timestamp for sorting/reminders
+  occasion             String?
+  allergyNote          String?
+  guestNote            String?
+  status               ReservationStatus @default(CONFIRMED)
+  source               ReservationSource @default(DIRECT_WEB)
+  depositRequiredCents Int               @default(0)
+  depositStatus        PaymentStatus     @default(UNPAID)
+  policyAcceptedAt     DateTime?
+  reminderSentAt       DateTime?
+  holdExpiresAt        DateTime? // deposit-hold deadline; set on create AND modify (audit C3)
+  seatedAt             DateTime?
+  completedAt          DateTime?
+  cancelledAt          DateTime?
+  cancelReason         String?
+  noShowAt             DateTime?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  payments          Payment[]
+  endsAt            DateTime?
+  durationMinutes   Int                        @default(105)
+  reservationGuests ReservationGuest[]
+  reservationTables ReservationTable[]
+  statusHistory     ReservationStatusHistory[]
+  notes             ReservationNote[]
+  /// Optimistic concurrency: admin updates must match + increment.
+  version           Int                        @default(1)
+
+  @@index([date, areaId, status])
+  @@index([guestPhone])
+  @@index([userId])
+  @@index([startsAt])
+  @@index([status, startsAt])
+}
+
+/// Waitlist: position, quoted wait range, 10-min hold on table-ready,
+/// +5 extension, SMS consent. Position is computed from queue order.
+model WaitlistEntry {
+  id                   String         @id @default(cuid())
+  locationId           String?
+  location             Location?      @relation(fields: [locationId], references: [id])
+  areaId               String? // null = Any area
+  area                 DiningArea?    @relation(fields: [areaId], references: [id])
+  guestName            String
+  guestPhone           String
+  partySize            Int
+  preferredWindow      String? // ASAP / 18-19 / 19-20 / 20+
+  occasion             String?
+  allergyNote          String?
+  status               WaitlistStatus @default(WAITING)
+  quotedWaitMinMinutes Int?
+  quotedWaitMaxMinutes Int?
+  smsConsent           Boolean        @default(false)
+  joinedAt             DateTime       @default(now())
+  notifiedAt           DateTime?
+  holdExpiresAt        DateTime? // notifiedAt + hold minutes
+  claimedAt            DateTime?
+  seatedAt             DateTime?
+  leftAt               DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  @@index([status, joinedAt])
+  @@index([guestPhone])
+}
+
+// ============================================================
+// PRIVATE DINING / CATERING / ENQUIRIES
+// (Suites grid, set menus, catering packages, live estimator,
+//  Enquiries Inbox with 4h SLA, quote builder = same maths)
+// ============================================================
+
+model Suite {
+  id                String    @id @default(cuid())
+  locationId        String?
+  location          Location? @relation(fields: [locationId], references: [id])
+  slug              String    @unique
+  name              String // Hearth Suite / Oak Room / Full Buyout
+  description       String?
+  imageUrl          String?
+  imageAlt          String?
+  seatedCapacity    Int
+  standingCapacity  Int
+  hoursLabel        String?
+  minimumSpendCents Int       @default(0)
+  roomFeeCents      Int       @default(0)
+  features          String[]  @default([])
+  sortOrder         Int       @default(0)
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  enquiries Enquiry[]
+}
+
+model SetMenu {
+  id                  String    @id @default(cuid())
+  name                String // tier name
+  description         String?
+  coursesSummary      String?
+  pricePerPersonCents Int
+  winePairingCents    Int?
+  sortOrder           Int       @default(0)
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+}
+
+model CateringPackage {
+  id                  String    @id @default(cuid())
+  name                String
+  description         String?
+  serviceStyle        String // DROP_OFF / FULL_SERVICE
+  pricePerPersonCents Int
+  minimumGuests       Int       @default(10)
+  includes            String[]  @default([])
+  isPopular           Boolean   @default(false)
+  sortOrder           Int       @default(0)
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+}
+
+/// Estimator add-ons shared by Private Dining + Catering
+/// (bar package, cake, flowers, rentals, dessert station)
+model EnquiryAddOn {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  name        String
+  appliesTo   EnquiryType[]
+  priceCents  Int // flat, or per-person if isPerPerson
+  isPerPerson Boolean       @default(false)
+  sortOrder   Int           @default(0)
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+/// One inbox for Private / Catering / Events / Corporate gift /
+/// Media / Contact enquiries, source badge = type.
+model Enquiry {
+  id                String        @id @default(cuid())
+  code              String        @unique // EO-PD/EO-CAT/EO-CORP/EO-MSG-####
+  type              EnquiryType
+  status            EnquiryStatus @default(NEW)
+  guestName         String
+  guestEmail        String
+  guestPhone        String?
+  companyName       String? // corporate gift
+  eventDate         DateTime?
+  guests            Int?
+  occasion          String?
+  budgetRange       String?
+  suiteId           String?
+  suite             Suite?        @relation(fields: [suiteId], references: [id])
+  packageName       String? // catering package / set menu snapshot
+  setMenuId         String?
+  cateringPackageId String?
+  addOnSlugs        String[]      @default([])
+  venueArea         String?
+  dietaryNote       String?
+  message           String?       @db.Text
+  estimate          Json? // estimator snapshot {perPersonCents, guests, addOns, totalCents, depositCents}
+  quoteTotalCents   Int?
+  depositDueCents   Int?
+  assignedToId      String?
+  assignedTo        User?         @relation("EnquiryAssignee", fields: [assignedToId], references: [id])
+  lostReason        String? // price / date / no-reply / other
+  firstReplyAt      DateTime? // 4h SLA measured from createdAt
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  payments Payment[]
+  /// Optimistic concurrency: admin updates must match + increment.
+  version  Int       @default(1)
+
+  @@index([type, status, createdAt])
+  @@index([guestEmail])
+  @@index([status, createdAt])
+  @@index([createdAt])
+}
+
+// ============================================================
+// EVENTS (tasting nights, chef's table, classes, free RSVP)
+// Seats-left is derived: capacity - confirmed bookings, never faked.
+// ============================================================
+
+model Event {
+  id                 String        @id @default(cuid())
+  slug               String        @unique
+  title              String
+  description        String?       @db.Text
+  category           EventCategory
+  status             EventStatus   @default(DRAFT)
+  locationId         String?
+  location           Location?     @relation(fields: [locationId], references: [id])
+  roomLabel          String? // Chef's Counter / Dining Room / Oak Room
+  startsAt           DateTime
+  endsAt             DateTime?
+  capacity           Int
+  imageUrl           String?
+  imageAlt           String?
+  includes           String[]      @default([])
+  dietaryNote        String?
+  cancellationPolicy String?
+  isFree             Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  deletedAt          DateTime?
+
+  tiers    EventTier[]
+  bookings EventBooking[]
+  /// Optimistic concurrency: admin updates must match + increment.
+  version  Int            @default(1)
+
+  @@index([status, startsAt])
+}
+
+model EventTier {
+  id         String         @id @default(cuid())
+  eventId    String
+  event      Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name       String // Standard / With pairing / Counter seat
+  priceCents Int            @default(0)
+  capacity   Int? // null = shares event capacity
+  sortOrder  Int            @default(0)
+  isActive   Boolean        @default(true)
+  bookings   EventBooking[]
+
+  @@index([eventId])
+}
+
+model EventBooking {
+  id               String             @id @default(cuid())
+  code             String             @unique // EO-EVT-#### / EO-RSVP-####
+  eventId          String
+  event            Event              @relation(fields: [eventId], references: [id])
+  tierId           String?
+  tier             EventTier?         @relation(fields: [tierId], references: [id])
+  userId           String?
+  user             User?              @relation(fields: [userId], references: [id])
+  guestName        String
+  guestEmail       String
+  guestPhone       String
+  quantity         Int
+  dietaryNote      String?
+  status           EventBookingStatus @default(CONFIRMED)
+  subtotalCents    Int                @default(0)
+  taxCents         Int                @default(0)
+  totalCents       Int                @default(0) // booking fee is $0 by design
+  paymentStatus    PaymentStatus      @default(UNPAID)
+  holdExpiresAt    DateTime? // PENDING_PAYMENT seat-hold deadline; null otherwise
+  waitlistPosition Int?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  cancelledAt      DateTime?
+
+  payments Payment[]
+
+  @@index([eventId, status])
+  @@index([guestEmail])
+  @@index([tierId])
+  @@index([status, holdExpiresAt])
+}
+
+// ============================================================
+// GIFT CARDS + LOYALTY
+// Gift canon: never expires, partial redeem, sale = liability,
+// revenue on redemption, no service fee. Loyalty canon:
+// 1 pt per $1, 500 pts = $25, welcome 100 pts, sample balance 717.
+// ============================================================
+
+model GiftCardDesign {
+  id        String     @id @default(cuid())
+  slug      String     @unique
+  name      String
+  imageUrl  String?
+  sortOrder Int        @default(0)
+  isActive  Boolean    @default(true)
+  giftCards GiftCard[]
+}
+
+model GiftCard {
+  id                 String                 @id @default(cuid())
+  code               String                 @unique // EO-GIFT-####
+  pinHash            String? // balance check PIN, hashed, never plain
+  designId           String?
+  design             GiftCardDesign?        @relation(fields: [designId], references: [id])
+  initialAmountCents Int
+  balanceCents       Int
+  status             GiftCardStatus         @default(ACTIVE)
+  recipientName      String?
+  recipientEmail     String?
+  senderName         String?
+  message            String?
+  occasion           String?
+  deliveryMethod     GiftCardDeliveryMethod @default(EMAIL_NOW)
+  scheduledAt        DateTime?
+  buyerEmail         String?
+  buyerUserId        String?
+  isCorporate        Boolean                @default(false)
+  expiresAt          DateTime? // null = never expires (canon)
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  transactions GiftCardTransaction[]
+  orders       Order[]
+  payments     Payment[]
+  redemptions  GiftCardRedemption[]
+  deliveries   GiftCardDelivery[]
+  /// Optimistic concurrency: admin updates must match + increment.
+  version      Int                   @default(1)
+  /// Redemption secret is crypto-random, shown once, stored only as an
+  /// HMAC-SHA256 hash (key from env) — never logged, never plain text.
+  /// `code` above is the public EO-GIFT reference; codeLast4 is for support.
+  codeHash     String?               @unique
+  codeLast4    String?
+
+  @@index([status])
+  @@index([recipientEmail])
+  @@index([createdAt])
+}
+
+model GiftCardTransaction {
+  id                String          @id @default(cuid())
+  giftCardId        String
+  giftCard          GiftCard        @relation(fields: [giftCardId], references: [id], onDelete: Cascade)
+  type              GiftCardTxnType
+  amountCents       Int // + issue/refund, - redeem
+  balanceAfterCents Int
+  orderId           String?
+  note              String?
+  createdAt         DateTime        @default(now())
+
+  @@index([giftCardId, createdAt])
+  @@index([type, createdAt])
+}
+
+model LoyaltyAccount {
+  id             String      @id @default(cuid())
+  userId         String      @unique
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pointsBalance  Int         @default(0)
+  lifetimePoints Int         @default(0)
+  tier           LoyaltyTier @default(MEMBER)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  transactions LoyaltyTransaction[]
+}
+
+/// Ledger: balance must always reconcile with sum of transactions.
+model LoyaltyTransaction {
+  id            String         @id @default(cuid())
+  accountId     String
+  account       LoyaltyAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  type          LoyaltyTxnType
+  points        Int // + earn, - redeem
+  balanceAfter  Int
+  orderId       String?
+  reservationId String?
+  reason        String? // required for ADMIN_ADJUST (exact validation)
+  createdAt     DateTime       @default(now())
+
+  @@unique([accountId, orderId, type]) // one earn/redeem per order (audit H5)
+  @@index([accountId, createdAt])
+}
+
+// ============================================================
+// REVIEWS, GALLERY, CAREERS, FAQ, NEWSLETTER, STORY CONTENT
+// Reviews canon: 128 published, 4.7 average, pin max 3 to Home,
+// moderation never removes a low rating (reason required).
+// ============================================================
+
+model Review {
+  id                  String       @id @default(cuid())
+  userId              String?
+  user                User?        @relation(fields: [userId], references: [id])
+  authorName          String // first name + initial shown publicly
+  rating              Int // 1-5
+  title               String?
+  body                String       @db.Text
+  source              ReviewSource @default(DIRECT_BOOKING)
+  reservationCode     String? // verified badge only when code matches
+  isVerified          Boolean      @default(false)
+  dishTags            String[]     @default([])
+  occasion            String?
+  status              ReviewStatus @default(PENDING)
+  moderationReason    String? // spam/abuse/private-data/duplicate only
+  isPinned            Boolean      @default(false)
+  helpfulCount        Int          @default(0)
+  ownerReply          String?      @db.Text
+  ownerRepliedAt      DateTime?
+  recoveryTaskDueAt   DateTime? // low-star service recovery
+  recoveryNote        String?
+  guestConsentContact Boolean      @default(false)
+  visitedAt           DateTime?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  deletedAt           DateTime?
+
+  helpfulVotes ReviewHelpfulVote[]
+
+  @@index([status, createdAt])
+  @@index([isPinned])
+  @@index([createdAt])
+}
+
+/// One "helpful" vote per voter per review (public/reviews/:id/helpful).
+/// voterKey is the dedupe identity: "user:<id>" for a signed-in voter,
+/// "ip:<hmac>" for a guest — the raw IP is never stored, only its
+/// keyed hash (ipHash, kept for abuse review). The unique constraint
+/// is the race backstop behind the service's advisory lock; the
+/// denormalised Review.helpfulCount is incremented in the same
+/// transaction as the vote row is created, so they cannot drift.
+model ReviewHelpfulVote {
+  id        String   @id @default(cuid())
+  reviewId  String
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  voterKey  String
+  ipHash    String?
+  createdAt DateTime @default(now())
+
+  @@unique([reviewId, voterKey])
+  @@index([reviewId, createdAt])
+  @@index([userId])
+}
+
+model GalleryItem {
+  id          String          @id @default(cuid())
+  category    GalleryCategory
+  imageUrl    String
+  imageAlt    String
+  caption     String?
+  credit      String? // photographer credit (Pexels)
+  sortOrder   Int             @default(0)
+  isPublished Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  deletedAt   DateTime?
+
+  @@index([category, sortOrder])
+  @@index([isPublished, deletedAt, sortOrder])
+}
+
+model CareerRole {
+  id            String     @id @default(cuid())
+  slug          String     @unique
+  title         String
+  department    Department
+  type          JobType
+  payRangeLabel String? // pay transparency by design, e.g. "$22-26/hr"
+  locationLabel String?
+  description   String?    @db.Text
+  isOpen        Boolean    @default(true)
+  postedAt      DateTime   @default(now())
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  deletedAt     DateTime?
+
+  applications JobApplication[]
+
+  @@index([department, isOpen])
+}
+
+model JobApplication {
+  id              String            @id @default(cuid())
+  code            String            @unique // EO-APP-####
+  roleId          String? // null = talent list (no open role)
+  role            CareerRole?       @relation(fields: [roleId], references: [id])
+  fullName        String
+  email           String
+  phone           String
+  yearsExperience Int?
+  availability    String[]          @default([])
+  resumeUrl       String? // upload, or paste experience below
+  experienceText  String?           @db.Text
+  coverNote       String?           @db.Text
+  workAuthorised  Boolean?
+  consent         Boolean           @default(false)
+  status          ApplicationStatus @default(NEW)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([status, createdAt])
+  @@index([email])
+}
+
+model Faq {
+  id          String    @id @default(cuid())
+  category    String // booking/deposit/allergen/parking/large-party/gift
+  question    String
+  answer      String    @db.Text
+  sortOrder   Int       @default(0)
+  isPublished Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  @@index([category, sortOrder])
+  @@index([isPublished, deletedAt, sortOrder])
+}
+
+model NewsletterSubscriber {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  name           String?
+  consentAt      DateTime  @default(now())
+  unsubscribedAt DateTime?
+  source         String? // home-block / footer / events
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([unsubscribedAt, createdAt])
+}
+
+/// Story page: team grid, timeline, suppliers, sourcing stats
+model TeamMember {
+  id          String    @id @default(cuid())
+  name        String
+  roleTitle   String // Head Chef / GM / Head Sommelier / Events Lead
+  bio         String?   @db.Text
+  photoUrl    String? // null -> initials avatar (no uncredited stock)
+  sortOrder   Int       @default(0)
+  isPublished Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  @@index([isPublished, sortOrder])
+}
+
+model TimelineItem {
+  id          String   @id @default(cuid())
+  yearLabel   String
+  title       String
+  body        String?
+  sortOrder   Int      @default(0)
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isPublished, sortOrder])
+}
+
+model Supplier {
+  id            String   @id @default(cuid())
+  name          String // placeholder until owner supplies real names
+  kind          String? // farm / butcher / bakery
+  distanceLabel String?
+  sortOrder     Int      @default(0)
+  isPublished   Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([isPublished, sortOrder])
+}
+
+/// Press quotes/awards: PLACEHOLDER until owner supplies verified
+/// coverage. Never seed invented quotes or awards.
+model PressItem {
+  id            String   @id @default(cuid())
+  outletName    String?
+  quote         String?  @db.Text
+  awardLabel    String?
+  url           String?
+  isPlaceholder Boolean  @default(true)
+  isPublished   Boolean  @default(false)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([isPublished, isPlaceholder, sortOrder])
+}
+
+// ============================================================
+// NOTIFICATIONS, UPLOADS, AUDIT, DASHBOARD CHECKLIST
+// (Settings notification matrix/templates, quiet hours, consent)
+// ============================================================
+
+model NotificationTemplate {
+  id        String              @id @default(cuid())
+  key       String // booking.confirm / waitlist.ready / order.ready ...
+  channel   NotificationChannel
+  subject   String? // email only
+  body      String              @db.Text // variables {name} {time} {code}
+  isEnabled Boolean             @default(true)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  @@unique([key, channel])
+}
+
+model NotificationLog {
+  id          String              @id @default(cuid())
+  channel     NotificationChannel
+  templateKey String?
+  toAddress   String // email or phone
+  subject     String?
+  body        String              @db.Text
+  status      NotificationStatus  @default(QUEUED)
+  providerRef String?
+  error       String?
+  relatedType String? // order / reservation / enquiry ...
+  relatedId   String?
+  createdAt   DateTime            @default(now())
+  sentAt      DateTime?
+
+  @@index([channel, status, createdAt])
+  @@index([toAddress])
+}
+
+model UploadAsset {
+  id           String    @id @default(cuid())
+  url          String
+  publicId     String? // Cloudinary public id, null for local disk
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  altText      String?
+  credit       String?
+  uploadedById String?
+  createdAt    DateTime  @default(now())
+  deletedAt    DateTime?
+}
+
+/// Who changed what, when (Settings audit strip + review hide note)
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id])
+  action     String // settings.update / review.hide / order.cancel ...
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+/// Dashboard opening/closing checklist (staff task pattern)
+model ChecklistItem {
+  id           String    @id @default(cuid())
+  label        String
+  phase        String // OPENING / CLOSING
+  sortOrder    Int       @default(0)
+  isActive     Boolean   @default(true)
+  lastDoneAt   DateTime?
+  lastDoneById String?
+  lastDoneBy   User?     @relation("ChecklistDoneBy", fields: [lastDoneById], references: [id])
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([phase, sortOrder])
+}
+
+// ============================================================
+// DIRECTIVE ENTITIES (phases 4-11 foundations, 17 Dec 2026)
+// Single-restaurant: no Tenant / tenantId anywhere (scope decision).
+// Money integer cents, timestamps UTC, composite indexes on query paths.
+// ============================================================
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum ReservationTableStatus {
+  ACTIVE
+  RELEASED
+  CANCELLED
+}
+
+enum GiftCardDeliveryStatus {
+  PENDING
+  SCHEDULED
+  SENT
+  FAILED
+  PRINTED
+}
+
+enum PaymentAttemptStatus {
+  PENDING
+  REQUIRES_ACTION
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum RefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum ExportJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
+enum ExportFormat {
+  CSV
+  PDF
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  DEAD_LETTER
+}
+
+enum ConsentType {
+  EMAIL_MARKETING
+  SMS_MARKETING
+  SMS_TRANSACTIONAL
+  EMAIL_TRANSACTIONAL
+  COOKIES
+  DATA_PROCESSING
+}
+
+enum FeeType {
+  FIXED
+  PERCENT
+}
+
+enum ContactMessageStatus {
+  NEW
+  READ
+  REPLIED
+  ARCHIVED
+  SPAM
+}
+
+enum MenuKind {
+  DINE_IN
+  TAKEOUT
+  DELIVERY
+  TASTING
+  DRINKS
+  PRIVATE_DINING
+}
+
+/// RBAC role (seeded OWNER/ADMIN/MANAGER/HOST/KITCHEN/STAFF/CUSTOMER).
+/// User.role (RoleName) is the denormalised primary role for quick checks;
+/// UserRole + RolePermission are the authoritative granular mapping.
+model Role {
+  id          String   @id @default(cuid())
+  name        RoleName @unique
+  displayName String
+  description String?
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+  invitations     Invitation[]
+}
+
+/// Granular permission catalogue, e.g. "reservations.read".
+/// Seeded from src/modules/auth/permissions.ts (single source in code).
+model Permission {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  resource    String
+  action      String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  rolePermissions RolePermission[]
+
+  @@index([resource])
+}
+
+model UserRole {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId       String
+  role         Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedById String?
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+}
+
+model RolePermission {
+  id           String     @id @default(cuid())
+  roleId       String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+}
+
+/// Refresh-token session with rotation. Only the SHA-256 hash is stored.
+/// familyId groups a rotation chain; presenting a revoked token revokes
+/// the whole family (reuse detection).
+model AuthSession {
+  id               String    @id @default(cuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @unique
+  familyId         String
+  deviceLabel      String?
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  lastUsedAt       DateTime?
+  revokedAt        DateTime?
+  revokedReason    String?
+  createdAt        DateTime  @default(now())
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model StaffProfile {
+  id           String      @id @default(cuid())
+  userId       String      @unique
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  locationId   String?
+  location     Location?   @relation(fields: [locationId], references: [id])
+  employeeCode String?     @unique
+  jobTitle     String?
+  department   Department?
+  hiredAt      DateTime?
+  isActive     Boolean     @default(true)
+  notes        String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([locationId, isActive])
+}
+
+/// General staff/admin invitation (StaffInvite kept for the design's
+/// settings screen; this is the directive entity with status lifecycle).
+model Invitation {
+  id          String           @id @default(cuid())
+  email       String
+  roleId      String?
+  role        Role?            @relation(fields: [roleId], references: [id])
+  roleName    RoleName
+  tokenHash   String           @unique
+  status      InvitationStatus @default(PENDING)
+  invitedById String?
+  invitedBy   User?            @relation("InvitationInviter", fields: [invitedById], references: [id])
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([email, status])
+}
+
+/// Restaurant identity/profile (single restaurant; profile of the business,
+/// Location carries the physical site).
+model RestaurantProfile {
+  id           String   @id @default(cuid())
+  name         String
+  tagline      String?
+  description  String?  @db.Text
+  cuisine      String?
+  priceRange   String?
+  logoUrl      String?
+  heroImageUrl String?
+  email        String?
+  phone        String?
+  websiteUrl   String?
+  currency     String   @default("USD")
+  locale       String   @default("en-US")
+  timezone     String   @default("America/New_York")
+  socialLinks  Json?
+  seo          Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+/// Per-location operating configuration (ordering/delivery/tips/fees).
+/// SiteSetting JSON remains for free-form admin config; typed columns here
+/// for values the order maths reads on every checkout.
+model LocationSettings {
+  id                         String   @id @default(cuid())
+  locationId                 String   @unique
+  location                   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  currency                   String   @default("USD")
+  orderingEnabled            Boolean  @default(true)
+  orderingPaused             Boolean  @default(false)
+  pickupEnabled              Boolean  @default(true)
+  deliveryEnabled            Boolean  @default(true)
+  reservationsEnabled        Boolean  @default(true)
+  deliveryFeeCents           Int      @default(0)
+  deliveryMinimumCents       Int      @default(0)
+  deliveryRadiusMiles        Float?
+  deliveryEtaMinutes         Int?
+  freeDeliveryThresholdCents Int?
+  prepMinutesDefault         Int      @default(25)
+  tipOptionsPercent          Int[]    @default([15, 18, 20])
+  commissionRatePercent      Float    @default(25)
+  cardFeePercent             Float    @default(2.9)
+  cardFeeFixedCents          Int      @default(30)
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+  /// Optimistic concurrency: admin updates must match + increment.
+  version                    Int      @default(1)
+}
+
+/// A bookable service window within a day (Lunch / Dinner / Brunch).
+/// Local wall-clock times in the location timezone; DST handled by the
+/// reservation engine converting to UTC instants.
+model ServicePeriod {
+  id                     String   @id @default(cuid())
+  locationId             String
+  location               Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  name                   String
+  dayOfWeek              Int // 0=Sunday ... 6=Saturday
+  startTime              String // "17:00" local
+  endTime                String // "23:00" local
+  lastSeatingTime        String?
+  slotIntervalMinutes    Int      @default(15)
+  defaultDurationMinutes Int      @default(105)
+  maxCoversPerSlot       Int?
+  isActive               Boolean  @default(true)
+  sortOrder              Int      @default(0)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([locationId, dayOfWeek, isActive])
+}
+
+model ReservationPolicy {
+  id                       String    @id @default(cuid())
+  locationId               String?
+  location                 Location? @relation(fields: [locationId], references: [id])
+  bookingWindowDays        Int       @default(30)
+  minAdvanceMinutes        Int       @default(60)
+  maxOnlinePartySize       Int       @default(8)
+  minPartySize             Int       @default(1)
+  depositPerGuestCents     Int       @default(2500)
+  depositPartyThreshold    Int       @default(6)
+  depositAreaSlugs         String[]  @default(["chefs-counter"])
+  graceMinutes             Int       @default(15)
+  slotIntervalMinutes      Int       @default(15)
+  defaultDurationMinutes   Int       @default(105)
+  waitlistHoldMinutes      Int       @default(10)
+  waitlistExtensionMinutes Int       @default(5)
+  dressCode                String?
+  childrenPolicy           String?
+  isActive                 Boolean   @default(true)
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  @@index([locationId, isActive])
+}
+
+model CancellationPolicy {
+  id                    String    @id @default(cuid())
+  locationId            String?
+  location              Location? @relation(fields: [locationId], references: [id])
+  freeCancelHours       Int       @default(24)
+  lateCancelFeeCents    Int       @default(0)
+  noShowForfeitsDeposit Boolean   @default(true)
+  noShowFeeCents        Int       @default(0)
+  policyText            String?   @db.Text
+  isActive              Boolean   @default(true)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([locationId, isActive])
+}
+
+/// Tax rate as milli-percent: 8875 = 8.875% (exact, unlike basis points).
+model TaxConfiguration {
+  id               String    @id @default(cuid())
+  locationId       String?
+  location         Location? @relation(fields: [locationId], references: [id])
+  name             String
+  rateMilliPercent Int
+  appliesTo        String[]  @default(["ORDER", "EVENT_TICKET"])
+  isActive         Boolean   @default(true)
+  effectiveFrom    DateTime?
+  effectiveTo      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([locationId, isActive])
+}
+
+model FeeConfiguration {
+  id           String    @id @default(cuid())
+  locationId   String?
+  location     Location? @relation(fields: [locationId], references: [id])
+  key          String    @unique
+  name         String
+  type         FeeType   @default(FIXED)
+  amountCents  Int?
+  percentMilli Int? // 2500 = 2.5%
+  appliesTo    String[]  @default([])
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([locationId, isActive])
+}
+
+/// Combinable tables for larger parties (e.g. T1+T2 seats 8).
+model TableCombination {
+  id         String      @id @default(cuid())
+  locationId String
+  location   Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  areaId     String?
+  area       DiningArea? @relation(fields: [areaId], references: [id])
+  name       String
+  minParty   Int         @default(2)
+  maxParty   Int
+  isActive   Boolean     @default(true)
+  sortOrder  Int         @default(0)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  members TableCombinationMember[]
+
+  @@index([locationId, isActive])
+}
+
+model TableCombinationMember {
+  id            String           @id @default(cuid())
+  combinationId String
+  combination   TableCombination @relation(fields: [combinationId], references: [id], onDelete: Cascade)
+  tableId       String
+  table         RestaurantTable  @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  sortOrder     Int              @default(0)
+
+  @@unique([combinationId, tableId])
+  @@index([tableId])
+}
+
+/// A menu (Dinner / Drinks / Tasting). MenuSection groups categories
+/// (Starters/Mains/...); MenuCategory is kept as the design's category
+/// entity and optionally belongs to a section.
+model Menu {
+  id          String    @id @default(cuid())
+  locationId  String?
+  location    Location? @relation(fields: [locationId], references: [id])
+  slug        String    @unique
+  name        String
+  kind        MenuKind  @default(DINE_IN)
+  description String?
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  sections MenuSection[]
+
+  @@index([isActive, sortOrder])
+}
+
+model MenuSection {
+  id          String    @id @default(cuid())
+  menuId      String
+  menu        Menu      @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  slug        String
+  name        String
+  description String?
+  sortOrder   Int       @default(0)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  categories MenuCategory[]
+  items      MenuItem[]
+  schedules  MenuAvailabilitySchedule[]
+
+  @@unique([menuId, slug])
+  @@index([menuId, sortOrder])
+}
+
+model MenuItemVariant {
+  id              String   @id @default(cuid())
+  menuItemId      String
+  menuItem        MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  name            String // "Small" / "Large" / "For two"
+  sku             String?
+  priceCents      Int? // absolute price; null = base + delta
+  priceDeltaCents Int      @default(0)
+  isDefault       Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([menuItemId, sortOrder])
+}
+
+/// Join allowing a ModifierGroup to be shared across items
+/// (ModifierGroup.menuItemId remains for item-owned groups).
+model MenuItemModifierGroup {
+  id              String        @id @default(cuid())
+  menuItemId      String
+  menuItem        MenuItem      @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  modifierGroupId String
+  modifierGroup   ModifierGroup @relation(fields: [modifierGroupId], references: [id], onDelete: Cascade)
+  sortOrder       Int           @default(0)
+
+  @@unique([menuItemId, modifierGroupId])
+  @@index([modifierGroupId])
+}
+
+/// Normalised dietary tag (MenuItem.dietaryTags enum array kept as a
+/// denormalised fast filter; this table is the admin-manageable source).
+model DietaryTag {
+  id          String         @id @default(cuid())
+  code        DietaryTagCode @unique
+  name        String
+  description String?
+  sortOrder   Int            @default(0)
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  items MenuItemDietaryTag[]
+}
+
+model MenuItemDietaryTag {
+  id           String     @id @default(cuid())
+  menuItemId   String
+  menuItem     MenuItem   @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  dietaryTagId String
+  dietaryTag   DietaryTag @relation(fields: [dietaryTagId], references: [id], onDelete: Cascade)
+
+  @@unique([menuItemId, dietaryTagId])
+  @@index([dietaryTagId])
+}
+
+/// Normalised allergen (MenuItem.allergens enum array kept denormalised).
+model Allergen {
+  id          String       @id @default(cuid())
+  code        AllergenCode @unique
+  name        String
+  description String?
+  sortOrder   Int          @default(0)
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  items MenuItemAllergen[]
+}
+
+model MenuItemAllergen {
+  id         String   @id @default(cuid())
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  allergenId String
+  allergen   Allergen @relation(fields: [allergenId], references: [id], onDelete: Cascade)
+  severity   String? // CONTAINS / MAY_CONTAIN / TRACES
+  notes      String?
+
+  @@unique([menuItemId, allergenId])
+  @@index([allergenId])
+}
+
+/// When a menu/section/item is available. Exactly one target should be set
+/// (enforced in the menu service; DB keeps all three nullable).
+model MenuAvailabilitySchedule {
+  id            String       @id @default(cuid())
+  menuSectionId String?
+  menuSection   MenuSection? @relation(fields: [menuSectionId], references: [id], onDelete: Cascade)
+  menuItemId    String?
+  menuItem      MenuItem?    @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  dayOfWeek     Int // 0=Sunday ... 6=Saturday
+  startTime     String // "17:00" local
+  endTime       String // "23:00" local
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([menuSectionId, dayOfWeek])
+  @@index([menuItemId, dayOfWeek])
+}
+
+/// Lead guest / party member record for a reservation.
+model ReservationGuest {
+  id            String       @id @default(cuid())
+  reservationId String?
+  reservation   Reservation? @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  userId        String?
+  user          User?        @relation(fields: [userId], references: [id])
+  name          String
+  phone         String?
+  email         String?
+  isLeadGuest   Boolean      @default(true)
+  notes         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([reservationId])
+  @@index([phone])
+}
+
+/// Table assignment for a reservation. `blocking` rows are protected by a
+/// GiST exclusion constraint (raw SQL in migration 0001_init): the same
+/// table cannot have two overlapping blocking assignments. Release a table
+/// by setting blocking=false / status=RELEASED (cancel, no-show, complete).
+model ReservationTable {
+  id            String                 @id @default(cuid())
+  reservationId String
+  reservation   Reservation            @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  tableId       String
+  table         RestaurantTable        @relation(fields: [tableId], references: [id])
+  startAt       DateTime
+  endAt         DateTime
+  blocking      Boolean                @default(true)
+  status        ReservationTableStatus @default(ACTIVE)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  @@index([tableId, startAt, endAt])
+  @@index([reservationId])
+  @@index([blocking, startAt])
+}
+
+model ReservationStatusHistory {
+  id            String             @id @default(cuid())
+  reservationId String
+  reservation   Reservation        @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  fromStatus    ReservationStatus?
+  toStatus      ReservationStatus
+  changedById   String?
+  reason        String?
+  createdAt     DateTime           @default(now())
+
+  @@index([reservationId, createdAt])
+}
+
+model ReservationNote {
+  id            String      @id @default(cuid())
+  reservationId String
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  authorId      String?
+  body          String      @db.Text
+  isInternal    Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+
+  @@index([reservationId, createdAt])
+}
+
+/// One gift-card redemption event (ledger row is GiftCardTransaction;
+/// this records where the value was spent).
+model GiftCardRedemption {
+  id                String   @id @default(cuid())
+  giftCardId        String
+  giftCard          GiftCard @relation(fields: [giftCardId], references: [id], onDelete: Cascade)
+  orderId           String?
+  order             Order?   @relation(fields: [orderId], references: [id])
+  amountCents       Int
+  balanceAfterCents Int
+  idempotencyKey    String?  @unique
+  redeemedAt        DateTime @default(now())
+  createdAt         DateTime @default(now())
+
+  @@index([giftCardId, redeemedAt])
+  @@index([orderId])
+}
+
+model GiftCardDelivery {
+  id             String                 @id @default(cuid())
+  giftCardId     String
+  giftCard       GiftCard               @relation(fields: [giftCardId], references: [id], onDelete: Cascade)
+  method         GiftCardDeliveryMethod @default(EMAIL_NOW)
+  status         GiftCardDeliveryStatus @default(PENDING)
+  recipientName  String?
+  recipientEmail String?
+  scheduledAt    DateTime?
+  sentAt         DateTime?
+  providerRef    String?
+  error          String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@index([status, scheduledAt])
+  @@index([giftCardId])
+}
+
+/// One attempt against a Payment (retries, 3-D Secure, provider errors).
+model PaymentAttempt {
+  id             String               @id @default(cuid())
+  paymentId      String
+  payment        Payment              @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  attemptNumber  Int                  @default(1)
+  status         PaymentAttemptStatus @default(PENDING)
+  providerRef    String?
+  failureCode    String?
+  failureMessage String?
+  rawResponse    Json?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([paymentId, attemptNumber])
+  @@index([providerRef])
+}
+
+model Refund {
+  id             String       @id @default(cuid())
+  paymentId      String
+  payment        Payment      @relation(fields: [paymentId], references: [id])
+  orderId        String?
+  order          Order?       @relation(fields: [orderId], references: [id])
+  amountCents    Int
+  currency       String       @default("usd")
+  status         RefundStatus @default(PENDING)
+  reason         String?
+  providerRef    String?
+  idempotencyKey String?      @unique
+  requestedById  String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([paymentId, status])
+  @@index([orderId])
+  @@index([status, createdAt])
+}
+
+/// Verified Stripe webhook events, stored once (stripeEventId unique)
+/// so redelivery is a no-op. processingStartedAt is the atomic claim:
+/// exactly one concurrent delivery wins it and processes the event;
+/// the rest acknowledge as duplicates (round-6 HTTP concurrency proof
+/// showed every parallel duplicate reporting "applied-success").
+model StripeEvent {
+  id                  String    @id @default(cuid())
+  stripeEventId       String    @unique
+  type                String
+  apiVersion          String?
+  payload             Json
+  processedAt         DateTime?
+  processingStartedAt DateTime?
+  processingError     String?
+  createdAt           DateTime  @default(now())
+
+  @@index([type, createdAt])
+}
+
+/// Idempotency for unsafe POSTs (checkout, gift purchase, refunds).
+model IdempotencyRecord {
+  id             String   @id @default(cuid())
+  key            String
+  scope          String // e.g. "orders.create"
+  requestHash    String
+  responseStatus Int?
+  responseBody   Json?
+  resourceType   String?
+  resourceId     String?
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([scope, key])
+  @@index([expiresAt])
+}
+
+model ContactMessage {
+  id        String               @id @default(cuid())
+  code      String               @unique // EO-MSG-####
+  userId    String?
+  user      User?                @relation(fields: [userId], references: [id])
+  name      String
+  email     String
+  phone     String?
+  topic     ContactTopic         @default(OTHER)
+  subject   String?
+  message   String               @db.Text
+  status    ContactMessageStatus @default(NEW)
+  repliedAt DateTime?
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+
+  @@index([status, createdAt])
+  @@index([email])
+  @@index([topic, createdAt])
+}
+
+/// Consent audit trail (marketing/transactional, grant + withdrawal).
+model ConsentRecord {
+  id          String      @id @default(cuid())
+  userId      String?
+  user        User?       @relation(fields: [userId], references: [id])
+  email       String?
+  phone       String?
+  type        ConsentType
+  granted     Boolean
+  source      String? // checkout / newsletter / account-settings ...
+  ipAddress   String?
+  userAgent   String?
+  recordedAt  DateTime    @default(now())
+  withdrawnAt DateTime?
+
+  @@index([userId, type, recordedAt])
+  @@index([email, type])
+  @@index([phone, type])
+}
+
+/// Report/data export. Bounded synchronous generation (no queue infra);
+/// the record tracks status, row count and expiry of the generated file.
+model ExportJob {
+  id            String          @id @default(cuid())
+  requestedById String?
+  requestedBy   User?           @relation(fields: [requestedById], references: [id])
+  type          String // customers / orders / reservations / reports
+  format        ExportFormat    @default(CSV)
+  status        ExportJobStatus @default(PENDING)
+  filters       Json?
+  fileUrl       String?
+  rowCount      Int?
+  error         String?
+  expiresAt     DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  completedAt   DateTime?
+
+  @@index([status, createdAt])
+  @@index([requestedById, createdAt])
+  @@index([expiresAt])
+}
+
+/// Transactional outbox for notifications/integrations (no Redis/queue):
+/// rows are written in the same transaction as the business change and
+/// drained by a bounded in-process poller.
+model OutboxEvent {
+  id            String       @id @default(cuid())
+  aggregateType String
+  aggregateId   String
+  eventType     String
+  payload       Json
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  lastError     String?
+  availableAt   DateTime     @default(now())
+  processedAt   DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([status, availableAt])
+  @@index([aggregateType, aggregateId])
+}
+
+model FeatureFlag {
+  id             String   @id @default(cuid())
+  key            String   @unique
+  name           String
+  description    String?
+  enabled        Boolean  @default(false)
+  rolloutPercent Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+/// Normalised chosen modifiers for an order line (OrderItem.modifiers JSON
+/// snapshot kept for receipt rendering).
+model OrderItemModifier {
+  id                 String          @id @default(cuid())
+  orderItemId        String
+  orderItem          OrderItem       @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  modifierOptionId   String?
+  modifierOption     ModifierOption? @relation(fields: [modifierOptionId], references: [id])
+  groupNameSnapshot  String
+  optionNameSnapshot String
+  priceDeltaCents    Int             @default(0)
+  quantity           Int             @default(1)
+  createdAt          DateTime        @default(now())
+
+  @@index([orderItemId])
+}
+
+/// Per-code verification attempt limiter (durable replacement for the
+/// in-process limiter): one row per hashed code, count resets at resetAt.
+model CodeVerificationAttempt {
+  id        String   @id @default(cuid())
+  codeHash  String   @unique
+  count     Int      @default(0)
+  resetAt   DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+}

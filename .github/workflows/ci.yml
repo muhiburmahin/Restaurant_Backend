@@ -1,0 +1,120 @@
+# Ember & Oak API — CI (standalone npm package).
+#
+# This file ships inside the API zip: it takes effect when this folder
+# is the root of its own GitHub repository. (GitHub only reads
+# workflows from the repository root, so in a monorepo keep an
+# equivalent workflow at the top level instead.)
+#
+# quality: npm ci -> prisma generate/validate -> lint -> typecheck ->
+#          unit tests -> build -> OpenAPI snapshot check. This is the
+#          required gate. The snapshot check rebuilds before comparing
+#          (round 45C: it must never compare against a stale dist/).
+# e2e:     real PostgreSQL 16 service -> migrate -> seed -> e2e suite.
+#          Optional/non-blocking for now (continue-on-error); remove
+#          that line and make it a required check once it is stable
+#          in your repository.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_ENV: test
+  # Non-secret placeholders so config validation passes in CI. Real
+  # secrets live only in the deployment platform, never here.
+  JWT_ACCESS_SECRET: ci-placeholder-secret-at-least-32-chars
+  CORS_ORIGINS: http://localhost:3000
+  API_PUBLIC_URL: http://localhost:4000
+  FRONTEND_URL: http://localhost:3000
+
+jobs:
+  quality:
+    name: Lint, typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Generate/validate do not connect; a syntactically valid URL is enough.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install (exact lockfile)
+        run: npm ci
+      - name: Generate Prisma client
+        run: npx prisma generate
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      # docs:openapi:check rebuilds first, so src/ drift cannot pass
+      # against a stale dist/ (round 44/45C). Kept after Build so the
+      # order also reads correctly if the script ever stops building;
+      # the script's own stale-dist guard would fail loudly then.
+      - name: OpenAPI snapshot matches src/
+        run: npm run docs:openapi:check
+
+  e2e:
+    name: E2E (PostgreSQL 16, optional)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ember_oak_test
+          POSTGRES_PASSWORD: ember_oak_test
+          POSTGRES_DB: ember_oak_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ember_oak_test -d ember_oak_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://ember_oak_test:ember_oak_test@localhost:5432/ember_oak_test?schema=public
+      TEST_DATABASE_URL: postgresql://ember_oak_test:ember_oak_test@localhost:5432/ember_oak_test?schema=public
+      # CI-only seed passwords (throwaway database). The e2e suite
+      # reads the same values to log in; never reuse them elsewhere.
+      SEED_OWNER_PASSWORD: ci-owner-password-123
+      SEED_DEMO_CUSTOMER_PASSWORD: ci-demo-password-123
+      SEED_MANAGER_PASSWORD: ci-manager-password-123
+      SEED_HOST_PASSWORD: ci-host-password-123
+      SEED_KITCHEN_PASSWORD: ci-kitchen-password-123
+      SEED_STAFF_PASSWORD: ci-staff-password-123
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install (exact lockfile)
+        run: npm ci
+      - name: Generate Prisma client
+        run: npx prisma generate
+      - name: Apply migrations
+        run: npx prisma migrate deploy
+      - name: Seed test database
+        run: npm run db:seed
+      - name: E2E tests
+        run: npm run test:e2e

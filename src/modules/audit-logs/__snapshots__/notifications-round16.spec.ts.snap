@@ -1,0 +1,146 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`round16 email/SMS rendering snapshots renders every built-in template with no blank/unresolved variables 1`] = `
+{
+  "booking.cancelled": {
+    "body": "Hi Ada, reservation EO-RES-1001 has been cancelled. We hope to see you another time.",
+    "subject": "Your Ember & Oak reservation EO-RES-1001 was cancelled",
+  },
+  "booking.completed": {
+    "body": "Hi Ada, thank you for dining with us (reservation EO-RES-1001). We hope to see you again soon.",
+    "subject": "Thank you for visiting Ember & Oak",
+  },
+  "booking.confirm": {
+    "body": "Hi Ada, your table for 2 on 2026-12-20 at 19:00 is confirmed. Code EO-RES-1001.",
+    "subject": "Your Ember & Oak reservation EO-RES-1001",
+  },
+  "booking.hold_created": {
+    "body": "Hi Ada, your table for 2 on 2026-12-20 at 19:00 is held. Pay the $25.00 deposit to confirm reservation EO-RES-1001.",
+    "subject": "Complete your Ember & Oak reservation EO-RES-1001",
+  },
+  "booking.hold_expired": {
+    "body": "Hi Ada, the deposit hold for reservation EO-RES-1001 expired unpaid and the table was released. Please book again or call us.",
+    "subject": "Your Ember & Oak reservation hold expired (EO-RES-1001)",
+  },
+  "booking.modified": {
+    "body": "Hi Ada, reservation EO-RES-1001 is now for 2 on 2026-12-20 at 19:00.",
+    "subject": "Your Ember & Oak reservation EO-RES-1001 was updated",
+  },
+  "booking.no_show": {
+    "body": "Hi Ada, we held your table for reservation EO-RES-1001 but you did not arrive, so it was released. Please contact us if this was a mistake.",
+    "subject": "We missed you at Ember & Oak (EO-RES-1001)",
+  },
+  "booking.reminder": {
+    "body": "Ember & Oak: reminder, table for 2 today at 19:00. Code EO-RES-1001.",
+    "subject": null,
+  },
+  "booking.seated": {
+    "body": "Hi Ada, your party for reservation EO-RES-1001 has been seated. Enjoy your meal.",
+    "subject": "Your Ember & Oak reservation EO-RES-1001",
+  },
+  "careers.application.received": {
+    "body": "Hi Ada, thanks for applying (Host). Reference EO-RES-1001.",
+    "subject": "We received your Ember & Oak application EO-RES-1001",
+  },
+  "careers.application.status": {
+    "body": "Hi Ada, your application EO-RES-1001 status is now INTERVIEW. We will email you with next steps.",
+    "subject": "Update on your Ember & Oak application EO-RES-1001",
+  },
+  "contact.acknowledged": {
+    "body": "Hi Ada, thanks for writing to Ember & Oak. Reference EO-RES-1001. We reply by email within 1 business day.",
+    "subject": "We received your message EO-RES-1001",
+  },
+  "contact.received": {
+    "body": "A guest sent a contact message. Reference EO-RES-1001, topic CATERING, from Ada. Open Admin > Content > Contact inbox to reply.",
+    "subject": "New Ember & Oak contact message EO-RES-1001 (CATERING)",
+  },
+  "enquiry.booked": {
+    "body": "Hi Ada, your deposit was received and enquiry EO-RES-1001 is booked. We will be in touch with details.",
+    "subject": "Your Ember & Oak event is booked EO-RES-1001",
+  },
+  "enquiry.quoted": {
+    "body": "Hi Ada, your quote EO-RES-1001 is ready. Total $500.00, deposit $25.00.",
+    "subject": "Your Ember & Oak quote EO-RES-1001",
+  },
+  "enquiry.received": {
+    "body": "Hi Ada, thanks for your enquiry EO-RES-1001. We reply within 4 hours.",
+    "subject": "We received your Ember & Oak enquiry EO-RES-1001",
+  },
+  "event.booking.cancelled": {
+    "body": "Hi Ada, event booking EO-RES-1001 has been cancelled. Any payment will be refunded to the original method.",
+    "subject": "Your Ember & Oak event booking EO-RES-1001 was cancelled",
+  },
+  "event.booking.confirmed": {
+    "body": "Hi Ada, your event booking EO-RES-1001 is confirmed.",
+    "subject": "You are booked: Ember & Oak event EO-RES-1001",
+  },
+  "event.booking.payment_pending": {
+    "body": "Hi Ada, your seats for booking EO-RES-1001 are held until 2026-12-20T00:15:00.000Z. Complete payment to confirm.",
+    "subject": "Complete payment for your Ember & Oak event EO-RES-1001",
+  },
+  "event.booking.promoted": {
+    "body": "Hi Ada, seats opened up for booking EO-RES-1001. They are held until 2026-12-20T00:15:00.000Z — complete payment to confirm.",
+    "subject": "Seats opened up: Ember & Oak event EO-RES-1001",
+  },
+  "event.booking.waitlisted": {
+    "body": "Hi Ada, booking EO-RES-1001 is waitlisted at position 3. We will email you if seats open up; no payment is due yet.",
+    "subject": "You are on the waitlist: Ember & Oak event EO-RES-1001",
+  },
+  "giftcard.deliver": {
+    "body": "Hi Ada, you received a gift card. Reference EO-RES-1001. It never expires.",
+    "subject": "You received an Ember & Oak gift card",
+  },
+  "newsletter.confirm": {
+    "body": "Hi Ada, please confirm your subscription: https://example.com/newsletter/confirm?token=abc If you did not sign up, ignore this email.",
+    "subject": "Confirm your Ember & Oak newsletter subscription",
+  },
+  "newsletter.welcome": {
+    "body": "Hi Ada, you are subscribed to Ember & Oak news and events. Unsubscribe any time: https://example.com/newsletter/unsubscribe?token=abc",
+    "subject": "Welcome to the Ember & Oak list",
+  },
+  "order.cancelled": {
+    "body": "Hi Ada, order EO-RES-1001 has been cancelled.",
+    "subject": "Your Ember & Oak order EO-RES-1001 was cancelled",
+  },
+  "order.placed": {
+    "body": "Hi Ada, we received order EO-RES-1001. Total $42.00. We will let you know when it is ready.",
+    "subject": "Your Ember & Oak order EO-RES-1001",
+  },
+  "order.ready": {
+    "body": "Ember & Oak: order EO-RES-1001 is ready for pickup.",
+    "subject": null,
+  },
+  "payment.alert": {
+    "body": "Payment alert payment.webhook_mismatch (rejected-verification). Reason: amount mismatch. Payment pay1, Stripe event evt_123 (payment_intent.succeeded), amount $25.00. Open Admin > Audit logs and filter by payment.webhook_mismatch for reconciliation details; no automatic money movement was made.",
+    "subject": "[Ember & Oak] Payment alert: payment.webhook_mismatch",
+  },
+  "payment.duplicate": {
+    "body": "Hi Ada, we received a duplicate payment of $25.00 for EO-RES-1001. The duplicate will be refunded to your original payment method; no action is needed.",
+    "subject": "Your Ember & Oak duplicate payment (EO-RES-1001)",
+  },
+  "payment.paid_after_cancel": {
+    "body": "Hi Ada, we received a payment of $25.00 for EO-RES-1001 after it was cancelled. It will be refunded to your original payment method; no action is needed.",
+    "subject": "Your Ember & Oak payment after cancellation (EO-RES-1001)",
+  },
+  "payment.refunded": {
+    "body": "Hi Ada, a refund of $25.00 has been issued to your original payment method. Reference EO-RES-1001.",
+    "subject": "Your Ember & Oak refund",
+  },
+  "review.recovery": {
+    "body": "Hi Ada, thank you for telling us about your visit. We would love to make it right.",
+    "subject": "Thank you for your feedback",
+  },
+  "waitlist.expired": {
+    "body": "Ember & Oak: your waitlist hold has expired and the table was released. Join the waitlist again any time.",
+    "subject": null,
+  },
+  "waitlist.ready": {
+    "body": "Ember & Oak: your table is ready. We will hold it for 10 minutes.",
+    "subject": null,
+  },
+  "waitlist.seated": {
+    "body": "Ember & Oak: your party has been seated. Enjoy your meal.",
+    "subject": null,
+  },
+}
+`;
