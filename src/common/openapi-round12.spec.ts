@@ -579,10 +579,13 @@ describe('OpenAPI frontend contract (round 12)', () => {
   });
 
   it('exposes cache/download headers to cross-origin browser JS (CORS)', () => {
-    // main.ts runs bootstrap on import, so guard the config by source
-    // scan (same pattern as other round specs).
-    const main = readFileSync(join(__dirname, '..', 'main.ts'), 'utf8');
-    const exposed = main.match(/exposedHeaders:\s*\[([\s\S]*?)\]/)?.[1] ?? '';
+    // app.bootstrap.ts configures CORS without running bootstrap() on import.
+    const bootstrapSource = readFileSync(
+      join(__dirname, '..', 'app.bootstrap.ts'),
+      'utf8',
+    );
+    const exposed =
+      bootstrapSource.match(/exposedHeaders:\s*\[([\s\S]*?)\]/)?.[1] ?? '';
     for (const header of [
       'x-request-id',
       'ETag',

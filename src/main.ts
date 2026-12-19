@@ -50,7 +50,20 @@ async function bootstrap(): Promise<void> {
     120_000,
     config.get('REQUEST_TIMEOUT_MS', { infer: true }) + 60_000,
   );
-  await app.listen(port);
+  try {
+    await app.listen(port);
+  } catch (err: unknown) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    const msg =
+      code === 'EADDRINUSE'
+        ? `Port ${port} is already in use. Stop the other process or set PORT to a free port.`
+        : `Failed to listen on port ${port}: ${err instanceof Error ? err.message : String(err)}`;
+    new Logger('Bootstrap').error(msg);
+    process.exit(1);
+  }
   new Logger('Bootstrap').log(
     `${restaurantName()} API listening on port ${port} (prefix /api/v1, health /health/live, docs /api/docs)`,
   );

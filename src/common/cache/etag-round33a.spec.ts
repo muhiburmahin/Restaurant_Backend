@@ -143,9 +143,12 @@ describe('round33A ETag correctness (HTTP, wired like main.ts)', () => {
   const rawGet = (path: string, headers: Record<string, string>) =>
     raw('GET', path, headers);
 
-  it('main.ts disables Express etag generation', () => {
-    const main = readFileSync(join(__dirname, '..', '..', 'main.ts'), 'utf8');
-    expect(main).toContain("expressApp.set('etag', false)");
+  it('app.bootstrap.ts disables Express etag generation', () => {
+    const bootstrapSource = readFileSync(
+      join(__dirname, '..', '..', 'app.bootstrap.ts'),
+      'utf8',
+    );
+    expect(bootstrapSource).toContain("expressApp.set('etag', false)");
   });
 
   it('anonymous cache flow unchanged: MISS/HIT, strong ETag, 304', async () => {

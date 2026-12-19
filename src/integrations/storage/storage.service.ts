@@ -126,6 +126,18 @@ export class StorageService {
               resource_type: resourceType,
               overwrite: true,
               timeout: 30_000,
+              ...(resourceType === 'image'
+                ? {
+                    transformation: [
+                      {
+                        width: 1920,
+                        crop: 'limit',
+                        quality: 'auto',
+                        fetch_format: 'auto',
+                      },
+                    ],
+                  }
+                : {}),
             },
             (err, result) => {
               if (err || !result) {
