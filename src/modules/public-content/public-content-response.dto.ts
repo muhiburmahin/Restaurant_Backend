@@ -1,18 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-/**
- * Public content response DTOs (round 22A) — OpenAPI documentation of
- * PublicContentQueries (GET /public/content/:key, /public/gallery,
- * /public/faq, /public/story, /public/press).
- * Documentation only; nothing here runs at request time.
- *
- * Rows are returned verbatim (full Prisma rows, timestamps included),
- * published and non-deleted only. Enum values mirror
- * prisma/schema.prisma (ContentPageKey, GalleryCategory), spelled out
- * instead of imported, matching auth-response.dto.ts style. Nullable
- * means the key is always present with a null value.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TIMESTAMP_EXAMPLE = '2026-12-18T00:00:00.000Z';
 
@@ -267,10 +254,6 @@ export class PublicSupplierDto {
   updatedAt!: string;
 }
 
-/**
- * Full PressItem row. Only verified coverage is returned
- * (isPublished true, isPlaceholder false); placeholder rows never leak.
- */
 export class PublicPressItemDto {
   @ApiProperty({ example: ID_EXAMPLE })
   id!: string;
@@ -422,14 +405,6 @@ export class PublicPressResponseDto {
   message!: string | null;
 }
 
-/**
- * Contact + newsletter response DTOs (round 25A) — OpenAPI
- * documentation of PublicContentInbox.submitContact /
- * subscribeNewsletter / confirmNewsletter / unsubscribeNewsletter.
- * Documentation only. Status values mirror prisma/schema.prisma
- * (ContactMessageStatus).
- */
-
 export const CONTACT_MESSAGE_STATUS_VALUES = [
   'NEW', 'READ', 'REPLIED', 'ARCHIVED', 'SPAM',
 ] as const;
@@ -446,12 +421,6 @@ export class ContactMessageResponseDto {
   message!: string;
 }
 
-/**
- * data of POST /public/newsletter. Double opt-in: a fresh signup is
- * subscribed=false / pendingConfirmation=true until the emailed
- * link is confirmed; an already-confirmed address returns
- * subscribed=true / alreadySubscribed=true and no email is sent.
- */
 export class NewsletterSubscribeResponseDto {
   @ApiProperty({ format: 'email', example: 'jordan@example.com', description: 'Normalised (trimmed, lower-cased) address' })
   email!: string;

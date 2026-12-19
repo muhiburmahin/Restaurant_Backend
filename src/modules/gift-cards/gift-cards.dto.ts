@@ -132,9 +132,6 @@ export class AdminGiftCardQueryDto extends ListQueryDto {
   @IsOptional() @IsString() @MaxLength(64) isCorporate?: string;
 }
 
-// ---------------------------------------------------------- gift-card designs
-// Round-3 finding 4: designs were seed-only (admin config covered
-// amounts/expiry only).
 const DESIGN_SLUG_MESSAGE =
   'slug must use lowercase letters, numbers and single hyphens (for example "house-classic")';
 
@@ -178,12 +175,6 @@ export class UpdateGiftCardDesignDto {
   @IsOptional() @IsBoolean() isActive?: boolean;
 }
 
-/**
- * Gift-card purchase response DTOs (round 22B) — exact shape of
- * GiftCardsPurchaseCommands.createOrder. Documentation only.
- * NOTE: payment here is a 4-field SUBSET of PaymentIntentResponseDto
- * (no status/amountCents/currency) — do not type it as the full DTO.
- */
 export class GiftCardPurchasePaymentResponseDto {
   @ApiProperty({ example: 'clx1a2b3c0000abcd1234efgh', description: 'Internal payment id (same value as orderId)' }) paymentId!: string;
   @ApiProperty({

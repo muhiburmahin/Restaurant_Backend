@@ -1,22 +1,3 @@
-/**
- * Round 56B: residual hardening named in rounds 54B/55B.
- *
- * 1. Newsletter signed-link host: path shape + aggregate
- *    recipient were already pinned (55B); a same-path
- *    foreign-host URL still rendered. The drain now validates
- *    origin + base path against the configured PUBLIC_WEB_URL /
- *    APP_URL base creation mints from (relative-only when no
- *    base is configured, matching what creation writes then).
- * 2. Display-only payload snapshots: party size, deposit
- *    required, reservation schedule and payment refund/
- *    duplicate amount now derive from DB rows; careers
- *    transition status and cleared event hold/waitlist values
- *    stay payload snapshots (genuinely event-time), enum/shape
- *    guarded, with the row winning while it carries the value.
- * 3. Staff invite clock: creation stamp, validate and accept
- *    CAS judge expiry on DB now(), the domain the delivery
- *    handler (54B) and expiry job already used.
- */
 import { NotificationsOutboxService } from '../modules/notifications/notifications-outbox.service';
 import { StaffService } from '../modules/staff/staff.service';
 

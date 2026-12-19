@@ -1,11 +1,3 @@
-/**
- * Round 47C security re-audit pin: admin notification retry
- * re-queue (round 44B) must never resurrect consent-skipped or
- * marketing rows past consent. Retry is FAILED-only, consent is
- * rechecked before the inline attempt, and a transient failure
- * re-queues with the marketing flag in the retry marker so the
- * flush job rechecks marketing consent (and quiet hours) again.
- */
 import { NotificationsAdminService } from './notifications-admin.service';
 import { NotificationsDeliveryService } from './notifications-delivery.service';
 

@@ -1,9 +1,5 @@
 import { PublicContentService, PUBLIC_CONTENT_CAP } from './public-content.service';
 
-/**
- * Round-3 perf: newsletter export is cursor-batched (was one 50k-row
- * fetch) and unpaginated public CMS lists carry a guardrail cap.
- */
 describe('PublicContentService (round-3 perf)', () => {
   it('newsletter export pages through subscribers with a cursor', async () => {
     const all = Array.from({ length: 12000 }, (_, i) => ({

@@ -1,14 +1,3 @@
-/**
- * Round 48C: exports create rollback orphan logging.
- * create is row-first (ExportJob RUNNING -> storage.put -> finalize
- * transaction writes fileUrl), so when finalize failed the rollback
- * storage.delete was silent on failure and orphaned a guest-PII file
- * no row points at (expiry purge could never reclaim it). Mirror
- * media round 47B: log export job id + storage key (never contents),
- * original error still throws. The best-effort FAILED bookkeeping
- * update and the download lazy-purge delete are likewise no longer
- * silent. Mocked Prisma/storage.
- */
 import { Logger } from '@nestjs/common';
 import { ExportsService } from './exports.service';
 
@@ -20,7 +9,6 @@ function makeCreateService(opts: {
   const prisma = {
     exportJob: {
       create: jest.fn(async () => ({ id: 'job1' })),
-      // Round 56C: FAILED bookkeeping is a RUNNING-only CAS.
       updateMany: jest.fn(
         opts.failedUpdateImpl ?? (async () => ({ count: 1 })),
       ),
@@ -37,9 +25,6 @@ function makeCreateService(opts: {
         },
       ]),
     },
-    // Round 56C: first $transaction is the advisory-lock wrapper
-    // (succeeds); the finalize transaction then fails after the
-    // file landed.
     $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
       if (!lockTaken) {
         lockTaken = true;

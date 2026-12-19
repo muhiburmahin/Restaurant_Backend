@@ -14,11 +14,6 @@ import {
   type CreateIntentResult,
 } from './payments-shared';
 
-/**
- * PaymentIntent creation/reuse, guest-safe status + confirm-status, and
- * the admin payment queries. Moved verbatim from PaymentsService
- * (round-10 split); see payments-shared.ts for the wiring.
- */
 export class PaymentsIntents extends PaymentsCollaborator {
   // ------------------------------------------------------------ intents
 
@@ -443,7 +438,6 @@ export class PaymentsIntents extends PaymentsCollaborator {
     }
     return { ...(await this.getStatus(paymentId)), providerStatus: intent.status, stub: false };
   }
-
 
   // -------------------------------------------------------------- admin
 

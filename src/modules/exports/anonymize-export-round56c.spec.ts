@@ -1,20 +1,3 @@
-/**
- * Round 56C: export generation vs customer anonymize.
- *
- * Before this round the anonymize scrub only cleared
- * identity-mentioning ExportJob.filters: a COMPLETED export file
- * holding the person's rows stayed downloadable for its 7-day
- * life, and a RUNNING export that had read pre-scrub rows
- * finalized unconditionally to COMPLETED with a fresh expiry.
- * Now: PII-bearing generation runs under an advisory lock shared
- * with the anonymize core transaction, finalize is a RUNNING-only
- * CAS (miss -> stored file deleted, conflict to the creator),
- * FAILED bookkeeping is likewise CAS-guarded, and download
- * re-checks the row after fetching bytes. The anonymize side
- * (invalidation + file deletion) is covered in
- * customers-anonymize-exports-round56c.spec.ts. Mocked
- * Prisma/storage — no DB.
- */
 import {
   EXPORT_TYPES, ExportsService, PII_EXPORT_TYPES,
 } from './exports.service';

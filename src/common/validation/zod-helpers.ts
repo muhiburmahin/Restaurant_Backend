@@ -1,35 +1,6 @@
 import { z } from 'zod';
 import { MAX_PAGE, MAX_PAGE_SIZE } from '../dto/pagination.dto';
 
-/**
- * Round-7 shared Zod building blocks. Module schemas
- * (src/modules/*\/*.validation.ts) compose these so every route enforces
- * the same shapes the class-validator DTOs declare.
- *
- * Rules:
- * - Objects are strict (strictObject): unknown keys are rejected.
- * - No z.coerce anywhere: it turns `true`/`''`/`null`/`[]` into
- *   numbers/booleans. Coercion happens only in the explicit query
- *   helpers below, where values genuinely arrive as strings.
- * - Optional body fields are .nullable().optional() to mirror
- *   class-validator's @IsOptional(), which skips both null and
- *   undefined (frontends clear fields by sending null). The parsed
- *   value passes null through, exactly as the DTO layer does today.
- * - Messages name the field, matching the DTO messages, so the
- *   [{ field, messages[] }] envelope reads the same from either layer.
- */
-
-
-/**
- * Round-30B bound-message formatting (message text only; the bound
- * values themselves never change). Money fields (*Cents, integer
- * cents on the wire) render in dollars with thousands commas and
- * two decimals, matching the formatCents style: 1000000 ->
- * "$10,000.00", -100000 -> "$-1,000.00". Every other numeric bound
- * gets thousands commas at >= 1000: 10000 -> "10,000". Units stay
- * in the field name (percentMilli, waitlistHoldMinutes, maxSeats);
- * milli-percent callers keep their "(100%)" suffix.
- */
 export function formatBoundValue(field: string, value: number): string {
   if (field.endsWith('Cents')) {
     const dollars = (Math.abs(value) / 100).toLocaleString('en-US', {

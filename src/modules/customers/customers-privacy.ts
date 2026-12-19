@@ -1,5 +1,3 @@
-/** Customer data export + anonymize/audit scrub (round-11 split
- * from CustomersService). */
 import { Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
@@ -17,14 +15,6 @@ import type { StorageService } from '../../integrations/storage/storage.service'
 /** Audit rows redacted per short transaction during anonymize (see below). */
 export const AUDIT_SCRUB_BATCH_SIZE = 500;
 
-/**
- * Round 39C: how long anonymize waits, after the core scrub commits,
- * for work that was already in flight (a claimed outbox event, a
- * claimed QUEUED notification) to settle so it can be scrubbed in its
- * settled state instead of being fenced mid-claim. One email/SMS send
- * is normally well inside this; see settleInFlightScrub for what
- * happens when the budget runs out.
- */
 export const ANONYMIZE_SETTLE_BUDGET_MS = 30_000;
 export const ANONYMIZE_SETTLE_POLL_MS = 200;
 
@@ -39,10 +29,6 @@ export class CustomersPrivacy {
     opts?: {
       settleBudgetMs?: number;
       settlePollMs?: number;
-      /** Round 56C: immediate export-file deletion after the core
-       * scrub. Optional so unit constructions without storage keep
-       * working — invalidation still blocks downloads and the
-       * exports purge job deletes the files. */
       storage?: StorageService;
     },
   ) {
@@ -51,8 +37,6 @@ export class CustomersPrivacy {
     this.storage = opts?.storage;
   }
 
-  /** Cursor-fetch every row (round 2: exports must not silently
-   * truncate at take:200/10000 caps inherited from the detail view). */
   private async fetchAll<T extends { id: string }>(
     page: (cursorId: string | null, take: number) => Promise<T[]>,
   ): Promise<T[]> {
@@ -67,14 +51,6 @@ export class CustomersPrivacy {
     }
   }
 
-  /** Full personal-data export for one customer (audited). Complete
-   * (round 13): every collection that can hold this person's data is
-   * cursor-fetched in full — account-linked rows by userId, child rows
-   * through their parent relation, and the email/phone-keyed collections
-   * anonymize also scrubs (newsletter, job applications, waitlist,
-   * notification logs) matched case-insensitively / by phone variants.
-   * Secrets are never exported (gift-card code/PIN hashes, session token
-   * hashes). */
   async adminDataExport(id: string, actorId: string) {
     const user = await this.prisma.user.findFirst({
       where: { id, role: 'CUSTOMER', deletedAt: null },
@@ -285,13 +261,6 @@ export class CustomersPrivacy {
     };
   }
 
-  /**
-   * Anonymize/delete a customer (audit finding 3): identity scrubbed
-   * everywhere it was copied — including guest rows matched by the
-   * account's email/phone, notes, addresses, consent/notification PII,
-   * review text and prior audit snapshots. Financial aggregates (amounts,
-   * points balances) are kept without identity. Sessions revoked. Audited.
-   */
   async adminAnonymize(id: string, reason: string, actorId: string) {
     const anonymousEmail = anonymizedEmail(`deleted-${id}`);
     const user = await this.prisma.user.findFirst({

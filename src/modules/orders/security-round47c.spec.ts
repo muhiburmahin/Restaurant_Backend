@@ -1,20 +1,3 @@
-/**
- * Round 47C security re-audit (surfaces added since round 33).
- *
- * Defect fixed: the order.refund_requested payload carried the
- * order code (guest credential) and the free-text cancel reason
- * (guest PII). Anonymize's identity scan dead-letters outbox
- * events whose payload mentions the customer, so a cancel reason
- * containing the guest's email/phone/name stranded the refund —
- * and the 45B backfill sweep is blocked by that DEAD_LETTER row,
- * so it never re-armed. The handler also trusted the payload to
- * name a refundable order without re-checking its status.
- *
- * Now: payloads are minimal ({orderId, actorId?}), and the
- * handler re-reads status + cancelReason from the order row,
- * refuses non-CANCELLED/missing orders, and recomputes amounts
- * from payment/refund rows (payload amount/code/reason ignored).
- */
 import { Logger } from '@nestjs/common';
 import {
   ORDER_REFUND_BACKFILL_MIN_AGE_MS,

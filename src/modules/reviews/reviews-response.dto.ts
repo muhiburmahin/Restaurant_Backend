@@ -1,12 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { PageMetaDto } from '../public-content/public-content-response.dto';
 
-/**
- * Reviews response DTOs (round 24D) — OpenAPI documentation of the
- * exact shapes returned by ReviewsService (publicShape / adminShape).
- * Documentation only. reservationCode is in neither shape.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TS = '2026-12-18T00:00:00.000Z';
 
@@ -75,10 +69,6 @@ export class MarkHelpfulResponseDto {
   @ApiProperty({ example: false, description: 'True on a repeat vote (count unchanged)' }) alreadyVoted!: boolean;
 }
 
-/**
- * Admin review view: full Review row minus reservationCode
- * (booking-lookup credential, never exposed).
- */
 export class AdminReviewDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
   @ApiProperty({ type: 'string', nullable: true }) userId!: string | null;

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'fs';
-import { join } from 'path';
+import { join, relative } from 'path';
 import { StreamableFile } from '@nestjs/common';
 import { of } from 'rxjs';
 import { ResponseInterceptor } from '../../common/interceptors/response.interceptor';
@@ -30,49 +30,6 @@ import { computeEstimate } from '../enquiries/enquiries-estimate';
 import { percentDiscountCents } from '../promotions/promo-validation';
 import { formatCents } from '../../common/utils/money.util';
 
-/**
- * Round-15 API response-shape consistency.
- *
- * Contract (docs/api/README.md): every JSON response is the
- * { success:true, data, requestId } envelope; every list response is
- * data:{ items, meta:{ page, limit, total, totalPages, hasNextPage,
- * hasPreviousPage } }; instants are ISO-8601 UTC, business dates
- * YYYY-MM-DD; money is integer cents (*Cents); no passwordHash /
- * token-hash / provider-internal field ever leaves, on public OR
- * admin responses.
- *
- * Method: runtime-sample the serializers and the list/detail services
- * that shape their own payloads (mocked Prisma), plus source scans
- * over every controller route and every serializer-bearing file so a
- * new endpoint cannot silently opt out. Composite documents (public
- * menu tree, story/press pages, dashboard summary, reports,
- * permissions/segments catalogues, weekly hours, checklist) are not
- * lists and carry no pagination meta by design.
- *
- * Defects found and fixed this round:
- *  - admin payments/refunds (list, detail, and the copies nested in
- *    order/reservation/enquiry detail) returned raw rows:
- *    providerMeta (idempotency keys, pending gift-card order details),
- *    attempt rawResponse (verbatim provider payload), refund
- *    idempotencyKey. Now presentPayment/presentRefund strip them.
- *  - admin reviews returned reservationCode (a booking-lookup
- *    credential with the guest phone). Now adminShape strips it.
- *  - admin notification logs returned stored bodies verbatim —
- *    newsletter confirm/unsubscribe token URLs — and claim tokens in
- *    the error column. Now presentLog scrubs both on read.
- *  - audit redaction missed *Hash keys other than pin/code,
- *    idempotencyKey, providerMeta, rawResponse, confirm/unsubscribe
- *    URLs and token= inside string values.
- *  - five admin catalogue lists (suites, set menus, catering
- *    packages, enquiry add-ons, gift-card designs) returned bare,
- *    unbounded arrays; reservation notes silently capped at 200 with
- *    no meta; dead-letter list had {items,total} with no meta. All
- *    now paginate with the standard meta (notes/dead-letter keep
- *    their legacy keys alongside).
- *  - special dates emitted a midnight-UTC datetime for a @db.Date
- *    business date; now YYYY-MM-DD like the input.
- */
-
 const SRC = join(__dirname, '..', '..');
 const API_ROOT = join(SRC, '..');
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -102,11 +59,6 @@ function wire<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-/**
- * Recursively assert the wire shape: no forbidden keys, *Cents are
- * integer numbers, *At instants are ISO strings (or null), and
- * date/day business dates are YYYY-MM-DD.
- */
 function assertWireShape(value: unknown, path = 'data'): void {
   if (Array.isArray(value)) {
     value.forEach((item, i) => assertWireShape(item, `${path}[${i}]`));
@@ -274,7 +226,7 @@ describe('round15 pagination meta', () => {
     // known set here.
     const listFiles = [
       'modules/account/account.service.ts',
-      'modules/audit-logs/audit-logs.module.ts',
+      'modules/audit-logs/audit-logs.service.ts',
       'modules/careers/careers.service.ts',
       'modules/customers/customers-admin.ts',
       'modules/enquiries/enquiries.service.ts',
@@ -600,7 +552,7 @@ describe('round15 serializer shapes (dates ISO, money integer cents)', () => {
     const wholeRow = sourceFiles(SRC).flatMap((file) => {
       const text = readFileSync(file, 'utf8');
       return [...text.matchAll(/include:\s*\{\s*(user|giftCard):\s*true/g)].map(
-        (m) => `${file.replace(`${SRC}/`, '')}:${m[1]}`,
+        (m) => `${relative(SRC, file).replace(/\\/g, '/')}:${m[1]}`,
       );
     });
     expect(wholeRow.sort()).toEqual([
@@ -614,7 +566,7 @@ describe('round15 serializer shapes (dates ISO, money integer cents)', () => {
           readFileSync(file, 'utf8'),
         ),
       )
-      .map((file) => file.replace(`${SRC}/`, ''))
+      .map((file) => relative(SRC, file).replace(/\\/g, '/'))
       .sort();
     expect(credentialReturns).toEqual([
       'integrations/stripe/stripe.service.ts',

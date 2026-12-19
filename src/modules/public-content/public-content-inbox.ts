@@ -1,5 +1,3 @@
-/** Contact inbox + newsletter lifecycle and their admin views
- * (round-11 split from PublicContentService). */
 import { HttpStatus } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.schema';
@@ -24,10 +22,6 @@ import {
 export class PublicContentInbox {
   constructor(
     private readonly prisma: PrismaService,
-    // Round 35B: newsletter secret + link base come from the validated
-    // env schema via ConfigService, never process.env. Optional only
-    // so unit tests can construct the inbox directly; the newsletter
-    // paths fail closed (503) when no config was injected.
     private readonly config?: ConfigService<Env, true>,
   ) {}
 
@@ -40,11 +34,6 @@ export class PublicContentInbox {
     return newsletterLink(path, token, base);
   }
 
-  /**
-   * Contact form: message + outbox notification row in one transaction
-   * (the outbox drainer delivers the staff notification; payload holds
-   * ids/topic only, not the message body).
-   */
   async submitContact(dto: ContactDto, _meta: { ipAddress?: string }) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const code = `${codeRef('MSG')}-${Date.now().toString(36).toUpperCase()}${randomBytes(2)

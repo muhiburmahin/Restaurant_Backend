@@ -5,14 +5,6 @@ import { runWithRequestId } from '../utils/request-context.util';
 
 export type RequestWithId = Request & { requestId?: string };
 
-/**
- * Attach/propagate x-request-id so logs and error envelopes correlate.
- * Exported as a plain Express handler so main.ts can run it BEFORE the
- * body parsers (round 8): a malformed/oversized body is rejected by
- * the parser before Nest middleware runs, and that 400/413 envelope
- * must still carry a real requestId instead of "unknown". The Nest
- * middleware below then reuses the id already assigned.
- */
 export function requestIdHandler(
   req: RequestWithId,
   res: Response,

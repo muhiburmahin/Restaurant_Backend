@@ -1,16 +1,3 @@
-/**
- * Round 42B: gift-card outbox handler timeout alignment.
- *
- * The paid handler emails up to quantity 20 cards sequentially;
- * at the full 3-attempt SMTP budget that worst case (~20 x 121s)
- * fits no handler timeout inside the outbox/tick budgets, so the
- * drainer abandoned it mid-loop at the 30s default. Now the
- * handler path is single-attempt (a failure lands on the
- * delivery row for the resend job), inline delivery is
- * time-boxed with overflow deferred to that job's next tick,
- * and both gift handlers register explicit timeouts derived
- * from the exported worst-case constants.
- */
 import { Logger } from '@nestjs/common';
 import {
   JOB_TIMEOUT_MS, TICK_BUDGET_MS,
@@ -35,10 +22,6 @@ type Rec = Record<string, unknown>;
 
 describe('round42B gift-card handler timeout arithmetic', () => {
   it('paid timeout covers the bounded worst case and fits every budget', () => {
-    // The old misalignment, stated: even ONE full-budget send
-    // outlived the default, and quantity 20 (DTO @Max(20))
-    // sequential sends fit no timeout at all — hence the inline
-    // budget + deferral, not just a bigger timeout.
     expect(EMAIL_SEND_WORST_CASE_MS)
       .toBeGreaterThan(OUTBOX_HANDLER_TIMEOUT_MS);
     expect(20 * EMAIL_SINGLE_ATTEMPT_WORST_CASE_MS)
@@ -52,10 +35,6 @@ describe('round42B gift-card handler timeout arithmetic', () => {
       + EMAIL_SINGLE_ATTEMPT_WORST_CASE_MS
       + 30_000,
     );
-    // Inside the outbox deliver budget (claim stale - 1m) so the
-    // event cannot be reclaimed mid-send; stage cap + overshoot
-    // inside the tick; delivery claim lease (15m fresh-PENDING
-    // fence in deliverWithFreshSecret) outlives the timeout.
     expect(GIFT_CARD_PAID_HANDLER_TIMEOUT_MS)
       .toBeLessThan(OUTBOX_CLAIM_STALE_MS - 60_000);
     expect(JOB_TIMEOUT_MS + GIFT_CARD_PAID_HANDLER_TIMEOUT_MS)

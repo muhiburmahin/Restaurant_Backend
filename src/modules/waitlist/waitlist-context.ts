@@ -1,16 +1,3 @@
-/**
- * Waitlist queue context (round-11 split): location/policy resolution,
- * position + serialization, guest verification and row-locked
- * transitions shared by the guest/admin collaborators.
- *
- * Waitlist queue. Position is computed from joinedAt order among active,
- * non-stale entries. Guest endpoints require the joining phone (the
- * entry id alone is not a credential) and return trimmed PII. Notify
- * binds a specific fitting, currently-free table under a per-location
- * lock — one NOTIFIED hold per table — and seating creates a blocking
- * walk-in reservation assignment for that table when one is available.
- * All transitions are row-locked + CAS-guarded.
- */
 import { HttpStatus } from '@nestjs/common';
 import { Prisma, type WaitlistEntry, type WaitlistStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -22,12 +9,6 @@ export const ACTIVE: WaitlistStatus[] = ['WAITING', 'NOTIFIED', 'CLAIMED'];
 /** A WAITING entry older than this is stale (service has moved on). */
 export const WAITLIST_STALE_HOURS = 6;
 
-/**
- * Quoted wait estimate: the location's live walk-in wait is the base for
- * the front of the queue, each party ahead adds ~5 minutes, quoted as a
- * ±5 minute range (never a fake-exact minute). Position 4 with a 25-min
- * base quotes 35–45, matching the design canon.
- */
 export function quotedWait(
   position: number,
   walkInWaitMinutes: number,
@@ -102,21 +83,6 @@ export class WaitlistContext {
     return ahead + 1;
   }
 
-  /**
-   * Table bound at notify time (recorded on the outbox event).
-   * Round 55B: the binding itself is payload linkage by design —
-   * WaitlistEntry has no table column, the aggregate is the entry
-   * and payload tableId names the bound resource — but the id is
-   * validated against the RestaurantTable row and the label
-   * derives from it. A poisoned payload previously displayed a
-   * phantom/spoofed table to guest and admin, and seat() would
-   * chase the phantom id (it revalidates fitting/free, so the
-   * worst case was a wrong-but-valid table or a fallback).
-   * Residual: a payload naming a different REAL fitting table
-   * still reads as the binding (and fittingFreeTables treats it
-   * as held); only a schema column on WaitlistEntry can close
-   * that, which is outside this round's edit scope.
-   */
   async boundTable(
     client: Client,
     entryId: string,
@@ -155,13 +121,6 @@ export class WaitlistContext {
       location?.walkInWaitMinutes ?? 25, table);
   }
 
-  /**
-   * Round-31C: serialize a page of entries in at most 3 queries
-   * (positions, locations, bound tables) instead of 2-3 sequential
-   * queries per entry in the admin list. Position semantics are
-   * exactly positionOf's: active, non-stale entries ahead at the
-   * same location (null location matches null), joinedAt then id.
-   */
   async serializeMany(entries: EntryWithArea[]) {
     if (entries.length === 0) return [];
     const cutoff = this.staleCutoff();

@@ -24,12 +24,6 @@ export interface AccessTokenPayload {
   pwdAt?: number;
 }
 
-/**
- * Deny-by-default JWT guard (registered globally).
- * Verifies the access token, then loads the user + roles + permissions
- * fresh from the database so suspension / permission changes apply
- * immediately instead of waiting for token expiry.
- */
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
@@ -73,9 +67,6 @@ export class AuthGuard implements CanActivate {
       payload = await this.jwt.verifyAsync<AccessTokenPayload>(token, {
         secret: this.config.get('JWT_ACCESS_SECRET', { infer: true }),
         algorithms: ['HS256'],
-        // Clock-skew tolerance (round 12): a token minted by an
-        // instance seconds ahead must not read as expired/not-yet-valid
-        // on this one. 30s is far inside the access-token lifetime.
         clockTolerance: 30,
       });
     } catch {
@@ -97,9 +88,6 @@ export class AuthGuard implements CanActivate {
       );
     }
 
-    // Round-31C: this runs on every authenticated request — select
-    // only the fields the guard reads instead of the whole User row
-    // (passwordHash included) plus full Role/Permission rows.
     const user = await this.prisma.user.findFirst({
       where: { id: payload.sub, deletedAt: null },
       select: {
@@ -134,11 +122,6 @@ export class AuthGuard implements CanActivate {
         HttpStatus.UNAUTHORIZED,
       );
     }
-    // Access tokens issued before the last password change/reset are dead,
-    // even if unexpired. Exact millisecond stamp comparison (pwdAt claim):
-    // the previous iat-seconds check needed 1s of slack, which left a
-    // token minted just before the change alive for its full lifetime.
-    // Tokens without pwdAt (pre-round-3) are rejected when a stamp exists.
     if (
       user.passwordChangedAt &&
       payload.pwdAt !== user.passwordChangedAt.getTime()
@@ -163,9 +146,6 @@ export class AuthGuard implements CanActivate {
         HttpStatus.FORBIDDEN,
       );
     }
-    // Round 17B: an INVITED (not yet accepted) staff account must not
-    // use an access token, however it was obtained (mirrors
-    // AuthSession.assertAccountUsable for login/refresh).
     if (user.status === 'INVITED') {
       throw new AppError(
         ErrorCodes.ACCOUNT_SUSPENDED,

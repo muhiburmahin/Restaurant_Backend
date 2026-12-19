@@ -2,13 +2,6 @@ import { ApiProperty } from '@nestjs/swagger';
 import { PageMetaDto } from '../public-content/public-content-response.dto';
 import { DEPARTMENT_VALUES } from '../staff/staff-response.dto';
 
-/**
- * Careers response DTOs (round 24D) — OpenAPI documentation of the
- * exact shapes returned by CareersService. Documentation only.
- * Public role views are a select projection; admin views are full
- * rows. The resume file itself is the ApiFileDownloadResponse route.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TS = '2026-12-18T00:00:00.000Z';
 

@@ -66,9 +66,6 @@ export class OrdersController {
     summary:
       'Server-priced quote: items/variants/modifiers, promo -> gift card -> points stacking, tax, fees, tip (none pre-selected)',
   })
-  // Round 21A: @Headers('authorization') alone made Swagger declare
-  // this required; it is optional in code (guest quote). Exact name
-  // match merges into the parameter declaration instead of doubling.
   @ApiHeader({
     name: 'authorization', required: false,
     example: 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example.signature',
@@ -104,9 +101,6 @@ export class OrdersController {
   @ApiOkTypedEnvelopeResponse(OrderResponseDto)
   @Post('public/orders/:code/track')
   @ApiOperation({ summary: 'Order tracking by code + phone (phone in body)' })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiParam({ name: 'code', example: 'EO-ORD-1001-X7K2' })
   getByCode(@Param('code', new ZodValidationPipe(orderCodeParamSchema)) code: string, @Body(new ZodValidationPipe(verifyOrderSchema)) dto: VerifyOrderDto) {
     return this.orders.getByCode(code, dto.phone);
@@ -187,11 +181,6 @@ export class OrdersController {
     @Body(new ZodValidationPipe(orderStatusSchema)) dto: OrderStatusDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    // Round 13: CANCELLED is not a pipeline step, it is the refund-
-    // triggering cancel. HOST/KITCHEN hold orders.update (pipeline)
-    // but not orders.cancel — without this check they could cancel +
-    // refund any order through the status route, bypassing the
-    // dedicated orders.cancel route below.
     if (
       dto.status === 'CANCELLED' &&
       !user?.permissions?.includes('orders.cancel')

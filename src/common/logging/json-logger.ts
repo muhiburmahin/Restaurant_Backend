@@ -4,22 +4,10 @@ import { getRequestId } from '../utils/request-context.util';
 const REDACTED = '[REDACTED]';
 const SENSITIVE_KEY =
   /(password|passwd|secret|token|authorization|cookie|api[-_]?key|card|cvv|dsn|database[-_]?url|jwt|session|private[-_]?key|credential|signature|salt|hash|bearer|refresh|idempotency|stripe|smtp|twilio)/i;
-/** Short words need boundaries (round-6): bare /code/ redacted the
- * operational `statusCode` field and bare /pin/ redacted `shipping`.
- * Credential codes (reservationCode, verificationCode, ...) still match. */
 const SENSITIVE_SHORT_KEY =
   /(?:^|[-_])(?:code|pin|otp)(?:$|[-_])|(?:reservation|order|waitlist|gift[-_]?card|verification|reset|access|promo|discount|confirmation|redemption|pickup|claim|voucher|coupon|invite|referral|loyalty)[-_]?code|pin[-_]?hash/i;
-// Round 19C: redemptionCode (the gift-card secret itself, round 17/18)
-// and pickupCode (the 4-digit collection credential, only shown to the
-// guest once the order is ready) were missing above and logged in
-// clear. Operational codes (statusCode/postalCode/employeeCode/
-// dressCode) stay visible — they are not credentials.
-/** Guest/staff PII must not land in logs either (round-6): keys naming a
- * person or a contact channel are redacted wholesale. `name` alone is
- * deliberately absent — job/template names are operational, not PII. */
 const PII_KEY =
   /(e[-_]?mail|phone|mobile|address|to[-_]?address|recipient|first[-_]?name|last[-_]?name|full[-_]?name|guest[-_]?name|sender[-_]?name|driver[-_]?name|customer[-_]?name|author[-_]?name|contact[-_]?name|applicant[-_]?name|company[-_]?name|date[-_]?of[-_]?birth|dob|birthday|anniversary|allergy|allergen|dietary|occasion|ip[-_]?address|user[-_]?agent|device[-_]?label|file[-_]?name|resume[-_]?url|avatar[-_]?url|voter[-_]?key)/i;
-/** Free-text fields a guest writes into (round 13): never log wholesale. */
 const FREE_TEXT_KEY =
   /^(note|notes|message|body|subject|guestNote|customerNote|dietaryNote|allergyNote|adminNotes|allergenNotes|coverNote|recoveryNote|experienceText|cancelReason|lostReason|ownerReply)$/i;
 

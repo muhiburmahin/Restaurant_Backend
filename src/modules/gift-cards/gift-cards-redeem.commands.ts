@@ -43,11 +43,6 @@ export class GiftCardsRedeemCommands {
     };
   }
 
-  /**
-   * Redeem against an order (used by the orders module). Row-locked,
-   * immutable ledger + redemption record, partial/multiple redemption,
-   * balance never goes negative. Idempotent on idempotencyKey.
-   */
   async redeem(params: {
     code?: string;
     giftCardId?: string;

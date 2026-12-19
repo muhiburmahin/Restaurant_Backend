@@ -1,20 +1,3 @@
-/**
- * Round 43C: gift-card job stage-cap alignment + admin
- * synchronous-delivery cap.
- *
- * The scheduled-delivery (take:100) and delivery-resend
- * (take:50) jobs sent sequentially at the full 3-attempt SMTP
- * budget (~121s worst case each), outliving the 5m job stage
- * cap and monopolising the tick. Both now start a delivery
- * only inside GIFT_CARD_JOB_SEND_BUDGET_MS, keeping the full
- * attempt budget per send (they are the durable retry), and
- * leave unstarted rows untouched so they stay eligible next
- * tick. Admin synchronous paths (issue / resend / corporate)
- * are single-attempt, and the corporate loop additionally
- * defers past GIFT_CARD_ADMIN_DELIVERY_BUDGET_MS to the resend
- * job, so a ~121s send (or 500 of them) no longer outlives
- * the default 60s request timeout.
- */
 import { Logger } from '@nestjs/common';
 import { JOB_TIMEOUT_MS, TICK_BUDGET_MS } from '../../common/jobs/jobs.service';
 import {
@@ -53,10 +36,6 @@ describe('round43C gift-card job budget arithmetic', () => {
   });
 
   it('full 3-attempt budget per send is affordable', () => {
-    // Budget is positive, so at least one worst-case send can
-    // always start; in fact a second worst-case send still
-    // starts inside the window and finishes inside the cap,
-    // while a third cannot start. Hence no maxAttempts cut.
     expect(GIFT_CARD_JOB_SEND_BUDGET_MS).toBeGreaterThan(0);
     expect(EMAIL_SEND_WORST_CASE_MS)
       .toBeLessThan(GIFT_CARD_JOB_SEND_BUDGET_MS);

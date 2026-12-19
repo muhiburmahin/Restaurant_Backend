@@ -68,12 +68,6 @@ describe('payment money guards', () => {
     // charge.refunded cumulative below recorded: never goes backwards
     expect(refundTargetTotalCents({ ...base, eventType: 'charge.refunded', obj: { amount_refunded: 1000 } })).toBe(2000);
     expect(refundTargetTotalCents({ ...base, eventType: 'charge.refunded', obj: { amount_refunded: 3500 } })).toBe(3500);
-    // refund.created is a single refund amount, but charge.refunded
-    // reports the same refund in its cumulative total: adding it on
-    // top of an already-recorded cumulative total double-counts
-    // (round2-C6: recorded 5000 + refund.created 5000 must stay 5000,
-    // not become 10000). It may only raise the total to its own
-    // amount; charge.refunded then sets the true cumulative total.
     expect(refundTargetTotalCents({ ...base, eventType: 'refund.created', obj: { amount: 1000 } })).toBe(2000);
     expect(refundTargetTotalCents({ ...base, eventType: 'refund.created', obj: { amount: 3500 } })).toBe(3500);
     expect(

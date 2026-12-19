@@ -122,12 +122,6 @@ import {
 
 @ApiTags('public-restaurant')
 @ApiErrorEnvelopeResponses()
-// Round-31C: this was the heaviest uncached public payload (profile
-// + location + 10 parallel config queries on every anonymous hit).
-// Cached 30s max like the menu: the payload carries live open/closed
-// status and walk-in wait, so staleness stays tightly bounded, and
-// every admin write below (plus theme writes, whose site.theme row
-// rides in the settings map) invalidates it immediately.
 @Controller('public/restaurant')
 export class PublicRestaurantController {
   constructor(private readonly service: RestaurantConfigService) {}
@@ -145,19 +139,9 @@ export class PublicRestaurantController {
   }
 }
 
-/**
- * Admin restaurant configuration. Reads need settings.read, writes
- * settings.manage (OWNER/ADMIN in the seeded role matrix).
- */
 @ApiTags('admin-restaurant-config')
 @ApiBearerAuth()
 @ApiErrorEnvelopeResponses()
-// Any config write can change the public restaurant payload
-// (profile/settings/hours/policies/tax/fees/areas/walk-in wait);
-// location timezone/active changes also change public-menu
-// availability, so bust 'menu' too (round-31C gap: neither was
-// invalidated before — restaurant was uncached, menu went stale
-// for its TTL after a timezone edit).
 @InvalidatePublicCache('restaurant', 'menu')
 @Controller('admin/restaurant-config')
 export class AdminRestaurantConfigController {
@@ -168,9 +152,6 @@ export class AdminRestaurantConfigController {
   @ApiOkTypedEnvelopeResponse(AdminSiteSettingListResponseDto)
   @Get('settings')
   @ApiOperation({ summary: 'List site settings (paginated, group filter, search)' })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 20 })
   @ApiQuery({ name: 'search', required: false, example: 'reservations' })

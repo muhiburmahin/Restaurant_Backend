@@ -1,12 +1,3 @@
-/**
- * Round 48C: careers resume-upload rollback orphan logging.
- * uploadResume is put -> asset-row create (same shape as media
- * round 47B); when the create failed, the rollback storage.delete
- * was silent on failure, orphaning a private resume PDF (PII) with
- * no DB pointer the careers purge could ever find. The failure now
- * logs asset id + storage key (never file name/contents) and the
- * original create error still throws. Mocked Prisma/storage.
- */
 import { Logger } from '@nestjs/common';
 import { CareersService } from './careers.service';
 

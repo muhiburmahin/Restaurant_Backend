@@ -1,21 +1,3 @@
-/**
- * Round 56C: staleness surfacing on JobsStatus.
- *
- * Round 42C exposed intervalSeconds + lastSuccessfulTickFinishedAt
- * so an external monitor could judge staleness, but nothing in the
- * payload said "overdue", and per-job success was not tracked at
- * all: a domain job throwing on every tick was invisible because
- * stage failures are isolated and the tick still counts as 'ran'.
- * status() now computes secondsSinceLastSuccessfulTick /
- * staleThresholdSeconds / stale for the tick and a jobStatuses
- * entry (registered jobs + outbox.drain + cleanup.expired) each.
- * Threshold: max(3x interval, interval + 8m tick budget + 120s
- * handler overshoot) — at the default 60s interval, 660s, so a
- * legitimately long tick (209s reconcile-class job, capped 5m
- * outbox drain + overshoot) never reads stale mid-flight.
- * Never-succeeded reads stale=null (unknown) inside the threshold
- * and true past it — never a fake-fresh false / 0 seconds.
- */
 import { JobsService, staleThresholdSeconds } from './jobs.service';
 
 type Rec = Record<string, unknown>;

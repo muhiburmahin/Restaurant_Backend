@@ -1,7 +1,3 @@
-/**
- * Reservation deposit service — takes, resumes and refunds booking deposits,
- * retrying safely when a payment step fails.
- */
 import { Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -25,74 +21,6 @@ import {
 /** DB reads/writes around the provider calls in one handler run. */
 const DEPOSIT_HANDLER_DB_MARGIN_MS = 30_000;
 
-/**
- * Round 43B handler-timeout alignment (same accounting as rounds
- * 41B notifications / 42B gift-cards + staff). These were the last
- * outbox handlers still at the 30s default while calling Stripe:
- * one provider call alone runs up to STRIPE_CALL_WORST_CASE_MS
- * (61s: 20s timeout x 3 SDK attempts + retry sleep), so the
- * drainer abandoned deposit handlers mid-call, burned an attempt
- * on the 1m-backoff redelivery, and only the idempotency keys
- * absorbed the overlap. Inventory of the three registrations in
- * ReservationsService.onModuleInit:
- *
- * - DEPOSIT_INTENT_EVENT -> processDepositIntent ->
- *   payments.createIntent. Stripe calls by path: fresh intent =
- *   superseded-cancel + create; reused pending = retrieve, plus
- *   an auto-refund when it succeeded against a cancelled/no-show
- *   reservation, or (canceled/missing/mismatched at the provider)
- *   a recursive fresh create, with the mismatch path also
- *   cancelling the mismatched intent first; reused without a
- *   providerRef = the bounded reuse wait + create under the
- *   original key. Worst case is therefore 2 full calls + 1
- *   best-effort cancel — the cancel is single-attempt since round
- *   43B (best-effort + idempotent, webhook backstop), which is
- *   what makes this fit the tick at all: at full retries the
- *   3-call path is 183s + wait + DB, past the 180s ceiling below.
- *   The superseded-cancel loop is counted once: createIntent's
- *   advisory-locked claim supersedes every pending sibling before
- *   minting, so at most one pending intent per reservation exists
- *   for it to cancel (a hand-edited DB breaking that invariant
- *   is the residual; abandonment is then absorbed by the payload
- *   idempotency key + pending-row reuse on redelivery).
- * - DEPOSIT_REFUND_EVENT -> processDepositRefund ->
- *   refundDepositSlices: one refunds.create per captured deposit
- *   payment slice, and the slice count is unbounded (every
- *   modify/top-up can add a payment), so no timeout covers it.
- *   Like the round-42B gift loop it is time-boxed instead: slices
- *   only start inside DEPOSIT_REFUND_INLINE_BUDGET_MS (the first
- *   slice always starts, so every delivery makes progress), and
- *   a remainder is deferred by enqueueing a fresh copy of the
- *   same event for the next drain — a fresh event, not a throw,
- *   so deferral does not burn one of the 5 outbox attempts per
- *   batch of slices. Dedupe-safe: slices already refunded under
- *   this payload's idempotency base count toward the amount on
- *   redelivery (round 37C) and each slice's refund key is
- *   per-payment, so even a duplicate deferred event (enqueue
- *   landed, handler then abandoned) replays instead of
- *   double-refunding. depositStatus is only finalized by the
- *   delivery that finishes the slices. Round 44C: direct callers
- *   (attemptDepositRefund on the HTTP cancel/modify/no-show
- *   paths) now pass HTTP_INLINE_REFUND_BUDGET_MS instead of
- *   running the slice loop unbounded behind the 60s default
- *   request timeout; a deferred remainder rides the fresh event
- *   above and the attempt reports refundPending, so the response
- *   is honest about money still in flight. The expire-holds job
- *   passes its remaining sweep budget (see reservations-admin).
- * - DEPOSIT_FORFEIT_EVENT -> processDepositForfeit: DB-only (no
- *   provider call), but four sequential round trips sat under
- *   the same 30s default; explicit headroom like the round-42B
- *   gift refunded handler. Idempotent via the status + coverage
- *   re-check before the updateMany.
- *
- * Every timeout stays inside the outbox deliver budget (claim
- * stale 10m - 1m = 540s) and the jobs tick: the outbox stage is
- * deadline-capped at one 5m job timeout, so worst-case overshoot
- * is 300s + timeout <= 480s tick budget. Reducing SDK retries on
- * the money calls themselves was rejected: the retries reuse the
- * idempotency key and are what let a lost response reconcile
- * in-process (round 12); only the best-effort cancel lost them.
- */
 export const DEPOSIT_REFUND_INLINE_BUDGET_MS = 60_000;
 export const DEPOSIT_INTENT_HANDLER_TIMEOUT_MS =
   2 * STRIPE_CALL_WORST_CASE_MS
@@ -106,19 +34,6 @@ export const DEPOSIT_REFUND_HANDLER_TIMEOUT_MS =
 export const DEPOSIT_FORFEIT_HANDLER_TIMEOUT_MS =
   2 * DEPOSIT_HANDLER_DB_MARGIN_MS;
 
-/**
- * Round 48B: reduce any (possibly legacy/poisoned) deposit-refund
- * payload to the minimal shape — reservation id, optional string
- * actor id, episode idempotency base. Legacy amount/reason/
- * forfeit/held fields are dropped, never read. Enqueue only
- * strips (a malformed base must not roll back the caller's
- * cancel/modify transaction); the handler additionally validates
- * the base shape via validatedDepositRefundPayload and refuses
- * anything else, so the event dead-letters visibly for admin
- * review rather than refunding under an unscoped key (a colliding
- * base would replay/conflict against another episode's slices in
- * the payments module).
- */
 function minimalDepositRefundPayload(payload: DepositRefundPayload): {
   reservationId: string;
   actorId?: string;

@@ -1,10 +1,5 @@
 import { buildPdf, ExportsService } from './exports.service';
 
-/**
- * Round-3 perf: export fetchRows selects only exported columns, the
- * expired-export purge batches its status flip into one updateMany,
- * and buildPdf paginates without materialising line copies.
- */
 interface OrderExportArgs {
   select: Record<string, boolean | undefined>;
   take: number;
@@ -35,8 +30,6 @@ describe('ExportsService (round-3 perf)', () => {
       },
       order: { findMany: orderFindMany },
       auditLog: { create: jest.fn(async () => ({})) },
-      // Round 56C: first $transaction is the export/anonymize
-      // advisory-lock wrapper, second is the finalize CAS.
       $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
         fn({
           $executeRaw: jest.fn(async () => 1),

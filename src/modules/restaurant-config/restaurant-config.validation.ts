@@ -1,17 +1,6 @@
-/**
- * Restaurant-config validation — checks profile, location, hours, policy,
- * table and settings requests before they reach the service.
- */
 import { z } from 'zod';
 import { enumSchema, listQuerySchema, strictObject } from '../../common/validation/zod-helpers';
 import { SLUG_PATTERN, TIME_PATTERN } from '../../common/dto/validators';
-
-/**
- * Round-7 Zod schemas mirroring the restaurant-config DTOs (strict unknown-key
- * rejection; same bounds/messages as class-validator). Optional body
- * fields accept null/undefined like @IsOptional(); list queries re-add
- * the skip/take values services read from PaginationDto.
- */
 
 export const createSettingSchema = strictObject({
   key: z.string({ required_error: "key is required", invalid_type_error: "key must be a string" }).max(120, { message: "key must be at most 120 characters" }).regex(/^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$/, { message: "key must be dot-separated lowercase segments (for example \"reservations.policy\")" }),

@@ -1,9 +1,3 @@
-/**
- * My Account ownership isolation (round-4 S1): user A must never see,
- * modify, cancel or reorder user B's reservations/orders; lists are
- * scoped by userId with upcoming/past (reservations) and active/past
- * (orders) filters + pagination; order payloads carry reorder data.
- */
 import { AccountService } from './account.service';
 import {
   AccountOrdersQueryDto,
@@ -135,8 +129,6 @@ function makeService() {
       status: 'COMPLETED',
       depositRequiredCents: 15000,
       depositStatus: 'PAID',
-      // Post-include shape: captured deposit payments with their
-      // succeeded refunds (round 36C depositPaidCents nets these).
       payments: [{ amountCents: 15000, refunds: [{ amountCents: 3000 }] }],
     }),
     reservation({

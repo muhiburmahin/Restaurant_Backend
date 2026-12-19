@@ -1,19 +1,3 @@
-/**
- * Round-3 API contract vs design audit — contract invariants pin-able by
- * unit test (no DB, no HTTP server). Companion report:
- * docs/API-CONTRACT-AUDIT-ROUND3.md
- *
- * What is pinned here is the contract a frontend can rely on TODAY:
- * route existence for every design screen's primary flow, exactly-one
- * access classification per route (deny-by-default), permission keys
- * drawn from the catalogue, the success/error envelope shapes, the
- * pagination shape, and Swagger request-DTO metadata on the sampled
- * fully-decorated DTOs. The round-3 known gaps (staff CRUD, public
- * loyalty rules, review helpful votes, menu filters/quick-view,
- * dashboard time-series/alerts, status-count facets) were fixed in
- * rounds 4-5 and are pinned as real assertions at the end of this
- * file; payload behaviour lives in api-contract-round5.spec.ts.
- */
 import 'reflect-metadata';
 import { RequestMethod } from '@nestjs/common';
 import { validate } from 'class-validator';
@@ -32,16 +16,16 @@ import { MetricsController } from '../../common/observability/observability';
 import { AuditLogsController } from './audit-logs.module';
 import { AuthController } from '../auth/auth.controller';
 import { AccountController } from '../account/account.controller';
-import { PublicCareersController, AdminCareersController } from '../careers/careers.service';
-import { AdminCustomersController, AccountPreferencesController } from '../customers/customers.service';
-import { DashboardController, RoiController } from '../dashboard/dashboard.service';
+import { PublicCareersController, AdminCareersController } from '../careers/careers.controller';
+import { AdminCustomersController, AccountPreferencesController } from '../customers/customers.controller';
+import { DashboardController, RoiController } from '../dashboard/dashboard.controller';
 import {
   AdminCateringCatalogueController, AdminEnquiryAddOnsController,
   AdminEnquiriesController, AdminPrivateDiningCatalogueController,
   PublicEnquiriesController,
 } from '../enquiries/enquiries.controller';
 import { PublicEventsController, AdminEventsController } from '../events/events.service';
-import { ExportsController } from '../exports/exports.service';
+import { ExportsController } from '../exports/exports.controller';
 import {
   AdminGiftCardDesignsController, AdminGiftCardsController,
   PublicGiftCardsController,
@@ -49,7 +33,7 @@ import {
 import { HealthController } from '../health/health.controller';
 import {
   AccountLoyaltyController, AdminLoyaltyController, PublicLoyaltyController,
-} from '../loyalty/loyalty.service';
+} from '../loyalty/loyalty.controller';
 import { AdminMediaController, PublicMediaController } from '../media/media.controller';
 import { PublicMenuController, AdminMenuController } from '../menu/menu.controller';
 import { AdminNotificationsController } from '../notifications/notifications.service';
@@ -57,10 +41,10 @@ import { OrdersController } from '../orders/orders.controller';
 import { PaymentsController } from '../payments/payments.controller';
 import { PublicPromotionsController, AdminPromotionsController } from '../promotions/promotions.controller';
 import { PublicContentController, AdminContentController } from '../public-content/public-content.controller';
-import { ReportsController } from '../reports/reports.service';
+import { ReportsController } from '../reports/reports.controller';
 import { ReservationsController } from '../reservations/reservations.controller';
 import { PublicRestaurantController, AdminRestaurantConfigController } from '../restaurant-config/restaurant-config.controller';
-import { PublicReviewsController, AdminReviewsController } from '../reviews/reviews.service';
+import { PublicReviewsController, AdminReviewsController } from '../reviews/reviews.controller';
 import { WaitlistController } from '../waitlist/waitlist.controller';
 import {
   AdminRolesController, AdminStaffController, PublicStaffInvitesController,

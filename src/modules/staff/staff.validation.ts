@@ -1,7 +1,3 @@
-/**
- * Staff validation — checks staff invite, update, role-change and list-
- * filter requests before they reach the service.
- */
 import { z } from 'zod';
 import {
   emailSchema,
@@ -20,12 +16,6 @@ import {
   USER_STATUSES,
   type StaffRoleName,
 } from './staff.dto';
-
-/**
- * Round-7 Zod schemas mirroring staff.dto.ts exactly (same
- * transforms, lengths and messages; strict unknown-key rejection).
- * Optional fields accept null/undefined like @IsOptional().
- */
 
 const roleValues = STAFF_ROLE_NAMES as unknown as readonly [
   StaffRoleName,

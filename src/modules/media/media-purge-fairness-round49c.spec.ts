@@ -1,16 +1,3 @@
-/**
- * Round 49C: media purge poison-row fairness.
- *
- * Pre-49C the batch (500) was the whole scan window: 500
- * permanently-failing oldest rows (traversal publicId, S3
- * selected) filled every batch and starved newer purgeable rows
- * forever. The sweep now keyset-pages oldest-first in 500-row
- * pages past failed/skipped rows until 500 rows are purged, the
- * pool is exhausted, the scan cap (2000 examined) is reached, or
- * the deadline hits. The fake below implements the where/keyset/
- * take semantics the service relies on, so paging past poison
- * rows is proven, not mocked into existence.
- */
 import {
   MEDIA_DELETED_ASSET_GRACE_MS,
   MEDIA_PURGE_BATCH_SIZE,

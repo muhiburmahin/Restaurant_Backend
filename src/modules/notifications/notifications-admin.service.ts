@@ -1,7 +1,3 @@
-/**
- * Notifications admin service — admins manage message templates, read send
- * logs, retry failures and send a test message.
- */
 import type { Logger } from '@nestjs/common';
 import type { NotificationStatus, Prisma } from '@prisma/client';
 import { restaurantName } from '../../config/brand';
@@ -25,16 +21,6 @@ import {
   isMarketingLog, isPlaceholderRecipient, retryMarker, smsSegmentCount,
 } from './notifications-delivery.service';
 
-/**
- * Admin template/log management, FAILED-log retry and test sends.
- * Composed by NotificationsService.
- */
-/**
- * Log projection (round 15): stored bodies can carry live credentials
- * (newsletter confirm/unsubscribe token URLs) and the error column can
- * hold an internal claim token — scrub both on read. The stored row is
- * untouched, so retry still re-sends the original body.
- */
 export function presentLog<T extends { subject: string | null; body: string; error: string | null }>(
   log: T,
 ): T {
@@ -153,45 +139,6 @@ export class NotificationsAdminService {
     return paginate(items.map(presentLog), total, q.page, q.limit);
   }
 
-  /**
-   * Admin retry of a FAILED delivery (round-6 dead-letter visibility):
-   * re-sends the stored subject/body. The row is claimed by CAS
-   * (FAILED -> QUEUED with a claim token in `error`, same pattern as
-   * flushQueued) so two admins / a flusher cannot double-send.
-   * Consent is rechecked at retry time; quiet hours are NOT reapplied
-   * (an explicit admin retry is a deliberate send). A FAILED row with
-   * no body (missing template) cannot be retried — fix the template
-   * and use test-send / re-trigger the business event instead.
-   * Note: if the provider actually delivered but reported failure,
-   * the guest may receive a duplicate — that is inherent to retry.
-   * Clock (round 41B): the claim token and sentAt below use the
-   * instance clock — this is an HTTP-triggered path with no
-   * DB-anchored tick now to thread (unlike the flush job). The
-   * flush compares the token against its DB-anchored clock; the
-   * 10m lease dwarfs NTP-disciplined skew, so the only effect is
-   * reclaim timing shifting by the skew, never a stolen fresh
-   * claim under any sane clock discipline.
-   *
-   * Round 44B request-timeout cap (round 43C admin gift-card
-   * precedent): the inline email used the full 3-attempt SMTP
-   * budget (~121s worst case), outliving the default 60s
-   * REQUEST_TIMEOUT_MS — the admin got a 504 while the send
-   * finished in the background, with no way to tell whether
-   * it landed. The inline attempt is now single (~40s worst
-   * case, inside the default request timeout alongside the
-   * claim/consent/audit DB work; SMS was already a single
-   * 10s attempt). A transient failure is not lost and does
-   * not need the admin to babysit it: the row goes back to
-   * QUEUED with a retry marker (marketing/internal flags
-   * preserved) and the flush job re-sends it with the full
-   * attempt budget and backoff, exactly as after a handler-
-   * path transient failure — so the response status can be
-   * QUEUED, not only SENT/FAILED. Definitive failures stay
-   * FAILED for a deliberate admin decision. Residual: a
-   * REQUEST_TIMEOUT_MS configured well below the default can
-   * still cut across one attempt; the claim lease + flush
-   * reclaim then own recovery, as before.
-   */
   async retryFailedLog(id: string, actorId: string) {
     const entry = await this.prisma.notificationLog.findUnique({
       where: { id },

@@ -9,17 +9,6 @@ import {
 } from '../common/decorators/api-envelope.decorator';
 import { restaurantName } from './brand';
 
-/**
- * The single OpenAPI definition for this API (round 12).
- *
- * main.ts serves it at /api/docs and scripts/export-openapi.mjs writes
- * the committed frontend-contract snapshot docs/api/openapi.json from
- * the built app — both through buildOpenApiDocument() after
- * setApiGlobalPrefix(), so the snapshot can never drift from the live
- * Swagger document by construction (only by not re-running the export,
- * which `npm run docs:openapi:check` and openapi-round12.spec.ts catch).
- */
-
 /** All feature routes under /api/v1; health probes stay at /health/*. */
 export function setApiGlobalPrefix(app: INestApplication): void {
   app.setGlobalPrefix('api/v1', {

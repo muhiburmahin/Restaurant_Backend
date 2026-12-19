@@ -19,12 +19,6 @@ export interface ResolvedRange {
   to: Date;
   localFrom: string;
   localToExclusive: string;
-  /**
-   * Equal-duration window immediately before `from` (same length in ms,
-   * ending where the current range starts) — NOT the previous calendar
-   * week/month: for the `month` preset it is the same number of days
-   * before the 1st, which may start mid-previous-month.
-   */
   previous: { from: Date; to: Date };
 }
 

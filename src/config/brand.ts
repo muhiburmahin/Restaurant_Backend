@@ -1,22 +1,3 @@
-/**
- * Reusable-template brand configuration (round 7).
- *
- * Every client-specific value that used to be hard-coded as
- * "Ember & Oak" / "EO-…" / America/New_York / USD in code paths now
- * resolves through here, from environment variables validated in
- * env.schema.ts. Defaults reproduce the original Ember & Oak demo
- * exactly, so an unconfigured deployment behaves identically.
- *
- * Why process.env instead of ConfigService injection: these helpers
- * are used by pure modules (reservation engine, date ranges, money
- * formatting), the Prisma seed (no Nest container), and services
- * whose unit tests construct them directly. env.schema.ts validates
- * the same variables at boot, so invalid values fail fast there;
- * the fallbacks here only guard direct/seed/test use.
- *
- * Per-client reuse checklist: docs/TEMPLATE-REUSE-GUIDE.md
- */
-
 export const DEFAULT_RESTAURANT_NAME = 'Ember & Oak';
 export const DEFAULT_CODE_PREFIX = 'EO';
 export const DEFAULT_TIMEZONE = 'America/New_York';
@@ -36,15 +17,6 @@ export function restaurantName(env: EnvLike = process.env): string {
   return clean(env.RESTAURANT_NAME) ?? DEFAULT_RESTAURANT_NAME;
 }
 
-/**
- * Reference-code prefix, e.g. EO in EO-RES-1042 (RESTAURANT_CODE_PREFIX).
- * 2–6 chars, starts with a letter, letters/digits only — safe to embed
- * in SQL LIKE patterns and regexes without escaping.
- * Changing it on a live database is safe for existing codes: lookups
- * are exact-string, the attempt limiter buckets any prefix shape, and
- * new sequences simply start under the new prefix (no collisions,
- * because the prefix differs). See TEMPLATE-REUSE-GUIDE.md.
- */
 export function codePrefix(env: EnvLike = process.env): string {
   const raw = clean(env.RESTAURANT_CODE_PREFIX)?.toUpperCase();
   return raw && /^[A-Z][A-Z0-9]{1,5}$/.test(raw) ? raw : DEFAULT_CODE_PREFIX;

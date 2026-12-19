@@ -21,17 +21,17 @@ import { ReservationsModule } from './modules/reservations/reservations.module';
 import { WaitlistModule } from './modules/waitlist/waitlist.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PaymentsModule } from './modules/payments/payments.module';
-import { GiftCardsModule } from './modules/gift-cards/gift-cards.controller';
-import { LoyaltyModule } from './modules/loyalty/loyalty.service';
+import { GiftCardsModule } from './modules/gift-cards/gift-cards.module';
+import { LoyaltyModule } from './modules/loyalty/loyalty.module';
 import { EnquiriesModule } from './modules/enquiries/enquiries.module';
-import { EventsModule } from './modules/events/events.service';
-import { ReviewsModule } from './modules/reviews/reviews.service';
-import { CareersModule } from './modules/careers/careers.service';
-import { NotificationsModule } from './modules/notifications/notifications.service';
-import { CustomersModule } from './modules/customers/customers.service';
-import { DashboardModule } from './modules/dashboard/dashboard.service';
-import { ReportsModule } from './modules/reports/reports.service';
-import { ExportsModule } from './modules/exports/exports.service';
+import { EventsModule } from './modules/events/events.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
+import { CareersModule } from './modules/careers/careers.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { CustomersModule } from './modules/customers/customers.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { ReportsModule } from './modules/reports/reports.module';
+import { ExportsModule } from './modules/exports/exports.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { AccountModule } from './modules/account/account.module';
@@ -137,12 +137,6 @@ function isAuthThrottled(context: {
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    // Order: request id first (every later rejection carries it),
-    // content-type rejects unparsable bodies with 415 before routing,
-    // and the per-request timeout clock starts once the body is
-    // parsed (round 8; see docs/api/http-status.md). Compression is
-    // applied in main.ts instead, ahead of the body parsers and the
-    // Swagger route, so it wraps every response.
     consumer
       .apply(
         RequestIdMiddleware,

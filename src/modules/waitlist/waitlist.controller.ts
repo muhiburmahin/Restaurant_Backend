@@ -64,17 +64,11 @@ export class WaitlistController {
   @ApiOperation({
     summary: 'Live waitlist position by entry code + joining phone (x-waitlist-phone header)',
   })
-  // Round 22C: optional in code (deprecated ?phone= fallback), but
-  // @Headers alone made Swagger declare it required. Exact name
-  // match merges into the parameter declaration (round 21A pattern).
   @ApiHeader({
     name: 'x-waitlist-phone', required: false,
     description: 'Joining phone for the lookup (7-15 digits, optional leading + and spaces/parentheses/hyphens; a malformed value is a 400). Preferred over the deprecated ?phone= query parameter: supply one of the two, header wins when both are sent.',
     schema: { type: 'string', maxLength: 25, example: '+1 (212) 555-0100' },
   })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiParam({ name: 'code', example: 'clx1a2b3c0000abcd1234efgh' })
   getByCode(
     @Param('code', new ZodValidationPipe(waitlistCodeParamSchema)) code: string,

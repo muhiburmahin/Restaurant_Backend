@@ -1,20 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-/**
- * Admin operations response DTOs (round 25A) — OpenAPI documentation of
- * the exact objects MetricsController returns (observability.ts),
- * built from MetricsService.snapshot(), OutboxService.statusCounts() /
- * listDeadLetters() / retryDeadLetter() and JobsService.status().
- * Documentation only; nothing here runs at request time.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TIMESTAMP_EXAMPLE = '2026-12-18T00:00:00.000Z';
 
-/**
- * Outbox event counts by status (OutboxService.statusCounts):
- * every OutboxStatus key is always present, zero-filled.
- */
 export class MetricsOutboxCountsDto {
   @ApiProperty({ type: 'integer', minimum: 0, example: 3 }) PENDING!: number;
   @ApiProperty({ type: 'integer', minimum: 0, example: 1 }) PROCESSING!: number;
@@ -23,11 +11,6 @@ export class MetricsOutboxCountsDto {
   @ApiProperty({ type: 'integer', minimum: 0, example: 1 }) DEAD_LETTER!: number;
 }
 
-/**
- * Outbox block of GET /admin/metrics. counts is null (and note says
- * why) when the outbox service is unavailable or the database is
- * unreachable — metrics still answers in that case.
- */
 export class MetricsOutboxDto {
   @ApiProperty({ type: MetricsOutboxCountsDto, nullable: true })
   counts!: MetricsOutboxCountsDto | null;
@@ -40,7 +23,6 @@ export class MetricsOutboxDto {
   note?: string;
 }
 
-/** One job/stage entry of JobsStatusDto.jobStatuses (round 56C). */
 export class JobStatusDto {
   @ApiProperty({ example: 'payments.reconcile-stale', description: 'Registered domain job name, or a built-in stage: outbox.drain / cleanup.expired' })
   name!: string;
@@ -104,12 +86,6 @@ export class JobsStatusDto {
   jobStatuses!: JobStatusDto[];
 }
 
-/**
- * data of GET /admin/metrics. When metrics are disabled the payload
- * is exactly { enabled: false }; every other key is present only
- * when enabled is true. Counters are per-process and reset on
- * restart (scope/instanceId say so) — never sum two instances.
- */
 export class MetricsResponseDto {
   @ApiProperty({ example: true, description: 'False = metrics disabled; no other key is present' })
   enabled!: boolean;
@@ -142,11 +118,6 @@ export class MetricsResponseDto {
   jobs?: JobsStatusDto | null;
 }
 
-/**
- * One dead-lettered outbox event (GET /admin/outbox/dead-letter).
- * The payload is deliberately withheld — it can carry guest contact
- * details and one-time tokens.
- */
 export class DeadLetterItemDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
   @ApiProperty({ example: 'order.cancelled' }) eventType!: string;

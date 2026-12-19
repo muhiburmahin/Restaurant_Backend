@@ -40,12 +40,6 @@ const hex = (example: string) => ({
   example,
 });
 
-/**
- * Guest theme: active colours/fonts + the preset catalogue. ETag/304
- * with a 60s max-age; an admin change invalidates the cache at once
- * (this instance) so it is visible on the next page load. The payload's
- * `active.version`/`active.updatedAt` let the frontend detect changes.
- */
 @ApiTags('public-theme')
 @ApiErrorEnvelopeResponses()
 @Controller('public/theme')
@@ -54,8 +48,6 @@ export class PublicThemeController {
 
   @Public()
   @ApiOkTypedEnvelopeResponse(PublicThemeResponseDto)
-  // ETag/304 + bounded max-age from the public cache (round 9); an
-  // admin theme write invalidates immediately on this instance.
   @PublicCache({ namespace: 'theme', maxTtlSeconds: 60 })
   @Get()
   @ApiOperation({
@@ -67,16 +59,9 @@ export class PublicThemeController {
   }
 }
 
-/**
- * Admin theme editor. Reads need settings.read; writes (custom PUT and
- * preset apply) need settings.manage (OWNER/ADMIN in the seeded role
- * matrix). Writes are audit-logged and bust the public cache at once.
- */
 @ApiTags('admin-theme')
 @ApiBearerAuth()
 @ApiErrorEnvelopeResponses()
-// 'restaurant' too: the public restaurant payload embeds the
-// site.theme row in its settings map (round-31C).
 @InvalidatePublicCache('theme', 'restaurant')
 @Controller('admin/theme')
 export class AdminThemeController {
@@ -141,8 +126,6 @@ export class AdminThemeController {
   @Header('Cache-Control', 'no-store')
   @HttpCode(HttpStatus.OK)
   @Post('preset/:key')
-  // Round 29A: schema-host form — enum + top-level example drops the
-  // example in @nestjs/swagger (schema branch strips schema keys).
   @ApiParam({
     name: 'key',
     schema: { type: 'string', enum: [...THEME_PRESET_KEYS], example: 'charcoal-gold' },

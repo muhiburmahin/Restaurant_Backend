@@ -1,32 +1,14 @@
-/**
- * Reports service — admin reports on revenue, reservations, gift cards,
- * payments and customers. Exception: this file also holds the controller and
- * module, and it reuses dashboard validation for date ranges.
- */
-import {
-  Controller, Get, Header, Injectable, Module, Query,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags, ApiQuery } from '@nestjs/swagger';
-import { ApiErrorEnvelopeResponses, ApiOkTypedEnvelopeResponse } from '../../common/decorators/api-envelope.decorator';
-import {
-  CustomersReportResponseDto, GiftCardsReportResponseDto,
-  PaymentsReportResponseDto, ReservationsReportResponseDto,
-  RevenueReportResponseDto,
-} from './reports.dto';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { RequirePermissions } from '../../common/decorators/permissions.decorator';
+import { Injectable } from '@nestjs/common';
 import type { AuthenticatedUser } from '../../common/utils/authenticated-user.util';
 import { PrismaService } from '../../database/prisma.service';
 import { getSetting } from '../audit-logs/shared.util';
 import {
-  RangeQueryDto, RECOGNIZED_ORDER_WHERE, sanitizeCommissionRatePercent,
+  RangeQueryDto,
+  RECOGNIZED_ORDER_WHERE,
+  sanitizeCommissionRatePercent,
 } from '../dashboard/dashboard.service';
 import { resolveRange, type ResolvedRange } from './date-range';
 import { restaurantTimezone } from '../../config/brand';
-import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
-import {
-  rangeQuerySchema,
-} from '../dashboard/dashboard.validation';
 
 function rangeEcho(range: ResolvedRange) {
   return {
@@ -49,13 +31,6 @@ export class ReportsService {
       placedAt: { gte: range.from, lt: range.to },
       ...RECOGNIZED_ORDER_WHERE,
     };
-    // Round-3 perf: no separate totals aggregate — the by-type groupBy
-    // carries every money sum and totals are summed over its <=2 rows.
-    // Day bucketing (round-16 fix): Prisma DateTime columns are
-    // `timestamp without time zone` holding UTC wall time, so recover
-    // the instant with AT TIME ZONE 'UTC' before converting to the
-    // restaurant zone — a single AT TIME ZONE <tz> mis-buckets
-    // afternoon/evening rows into the next local day.
     const [daily, byType, refunds, refundsIssued, ordering] = await Promise.all([
       this.prisma.$queryRaw<Array<{
         day: Date; orders: bigint; subtotal: bigint; tax: bigint;
@@ -374,81 +349,3 @@ export class ReportsService {
     };
   }
 }
-
-@ApiTags('admin-reports')
-@ApiBearerAuth()
-@ApiErrorEnvelopeResponses()
-@Controller('admin/reports')
-export class ReportsController {
-  constructor(private readonly service: ReportsService) {}
-
-  @ApiOkTypedEnvelopeResponse(RevenueReportResponseDto)
-  @Get('revenue')
-  @Header('Cache-Control', 'private, no-store')
-  @RequirePermissions('reports.read')
-  @ApiOperation({ summary: 'Revenue report (daily series, channel, commission-saved estimate)' })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
-  @ApiQuery({ name: 'range', required: false, example: 'custom' })
-  @ApiQuery({ name: 'from', required: false, example: '2026-12-01' })
-  @ApiQuery({ name: 'to', required: false, example: '2026-12-18' })
-  revenue(@Query(new ZodValidationPipe(rangeQuerySchema)) q: RangeQueryDto) {
-    return this.service.revenue(q);
-  }
-
-  @ApiOkTypedEnvelopeResponse(ReservationsReportResponseDto)
-  @Get('reservations')
-  @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Reservations report (covers, no-show rate, sources)' })
-  @RequirePermissions('reports.read')
-  @ApiQuery({ name: 'range', required: false, example: 'custom' })
-  @ApiQuery({ name: 'from', required: false, example: '2026-12-01' })
-  @ApiQuery({ name: 'to', required: false, example: '2026-12-18' })
-  reservations(@Query(new ZodValidationPipe(rangeQuerySchema)) q: RangeQueryDto) {
-    return this.service.reservations(q);
-  }
-
-  @ApiOkTypedEnvelopeResponse(GiftCardsReportResponseDto)
-  @Get('gift-cards')
-  @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Gift-card report (sold, redeemed, outstanding liability)' })
-  @RequirePermissions('reports.read')
-  @ApiQuery({ name: 'range', required: false, example: 'custom' })
-  @ApiQuery({ name: 'from', required: false, example: '2026-12-01' })
-  @ApiQuery({ name: 'to', required: false, example: '2026-12-18' })
-  giftCards(@Query(new ZodValidationPipe(rangeQuerySchema)) q: RangeQueryDto) {
-    return this.service.giftCards(q);
-  }
-
-  @ApiOkTypedEnvelopeResponse(PaymentsReportResponseDto)
-  @Get('payments')
-  @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Payments report (by purpose/status, refunds)' })
-  @RequirePermissions('reports.read')
-  @ApiQuery({ name: 'range', required: false, example: 'custom' })
-  @ApiQuery({ name: 'from', required: false, example: '2026-12-01' })
-  @ApiQuery({ name: 'to', required: false, example: '2026-12-18' })
-  payments(@Query(new ZodValidationPipe(rangeQuerySchema)) q: RangeQueryDto) {
-    return this.service.payments(q);
-  }
-
-  @ApiOkTypedEnvelopeResponse(CustomersReportResponseDto)
-  @Get('customers')
-  @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Customers report (segments, repeat rate)' })
-  @RequirePermissions('reports.read')
-  @ApiQuery({ name: 'range', required: false, example: 'custom' })
-  @ApiQuery({ name: 'from', required: false, example: '2026-12-01' })
-  @ApiQuery({ name: 'to', required: false, example: '2026-12-18' })
-  customers(@CurrentUser() user: AuthenticatedUser, @Query(new ZodValidationPipe(rangeQuerySchema)) q: RangeQueryDto) {
-    return this.service.customers(q, user);
-  }
-}
-
-@Module({
-  controllers: [ReportsController],
-  providers: [ReportsService],
-  exports: [ReportsService],
-})
-export class ReportsModule {}

@@ -1,7 +1,3 @@
-/**
- * Menu validation — checks every menu create/update request (items, prices,
- * allergens, schedules) before it reaches the service.
- */
 import { z } from 'zod';
 import {
   formatBoundValue,
@@ -9,15 +5,6 @@ import {
 } from '../../common/validation/zod-helpers';
 import { SLUG_PATTERN, TIME_PATTERN } from '../../common/dto/validators';
 import { isSafeImageUrl } from './dto';
-
-/**
- * Round-7 Zod schemas mirroring menu/dto.ts. Every object (including
- * nested link/reorder entries) is .strict(): unknown keys are
- * rejected with a field-level envelope error (see ZodValidationPipe).
- * Nullable fields mirror the DTO `| null` types (null clears the
- * stored value); list queries re-add the skip/take getters the
- * service reads from PaginationDto.
- */
 
 const str = (field: string, max: number, min = 0) =>
   z

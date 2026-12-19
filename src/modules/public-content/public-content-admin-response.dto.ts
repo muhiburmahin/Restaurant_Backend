@@ -5,18 +5,6 @@ import {
   PageMetaDto,
 } from './public-content-response.dto';
 
-/**
- * Admin public-content response DTOs (round 24B) — OpenAPI
- * documentation of the exact shapes returned by PublicContentAdmin /
- * PublicContentInbox admin methods. Documentation only; nothing here
- * runs at request time.
- *
- * Admin reads/writes return full Prisma rows: unpublished drafts
- * (isPublished false), placeholder flags, soft-delete markers and
- * timestamps included, unlike the published-only public projection.
- * Nullable means the key is always present with a null value.
- */
-
 export const CONTACT_TOPIC_VALUES = [
   'RESERVATION_HELP',
   'PRIVATE_DINING',

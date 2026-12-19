@@ -1,7 +1,3 @@
-/**
- * Auth validation — checks register, login, password-reset and similar
- * account requests before they reach the service.
- */
 import {
   currentPasswordSchema,
   emailSchema,
@@ -12,12 +8,6 @@ import {
   tokenSchema,
   trimmedString,
 } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring dto/auth.dto.ts exactly (same
- * transforms, lengths and messages; strict unknown-key rejection).
- * Optional fields accept null/undefined like @IsOptional().
- */
 
 export const registerSchema = strictObject({
   email: emailSchema(),

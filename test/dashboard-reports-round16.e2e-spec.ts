@@ -185,7 +185,14 @@ describeE2e('dashboard/reports vs manual calc (round 16)', () => {
   afterAll(async () => { await prisma.$disconnect(); });
 
   it('dashboard revenue/covers/liability match manual calc', async () => {
-    const d = (await dash.summary(Q, ACTOR)) as Record<string, any>;
+    const d = (await dash.summary(Q, ACTOR)) as {
+      orders: { total: number; recognizedTotal: number };
+      revenue: Record<string, number>;
+      commissionSavedEstimate: { amountCents: number };
+      reservations: { total: number; coversBooked: number };
+      giftCards: Record<string, number>;
+      giftCardLiability: { outstandingBalanceCents: number; activeCards: number };
+    };
     expect(d.orders.total).toBe(MANUAL.nonCancelled);
     expect(d.orders.recognizedTotal).toBe(MANUAL.recognized);
     expect(d.revenue.totalChargedCents).toBe(MANUAL.total);
@@ -209,8 +216,17 @@ describeE2e('dashboard/reports vs manual calc (round 16)', () => {
   });
 
   it('dashboard time series buckets by restaurant-local day and sums to headline', async () => {
-    const d = (await dash.summary(Q, ACTOR)) as Record<string, any>;
-    const ts = d.timeSeries as Array<Record<string, number>>;
+    const d = (await dash.summary(Q, ACTOR)) as {
+      timeSeries: Array<{
+        date: string;
+        orders: number;
+        recognizedOrders: number;
+        totalChargedCents?: number;
+        reservations: number;
+        coversBooked?: number;
+      }>;
+    };
+    const ts = d.timeSeries;
     expect(ts.map((b) => b.date)).toEqual(['2026-03-07', '2026-03-08', '2026-03-09']);
     expect(ts.map((b) => b.orders)).toEqual([2, 3, 3]);
     expect(ts.map((b) => b.recognizedOrders)).toEqual([2, 2, 2]);
@@ -222,29 +238,54 @@ describeE2e('dashboard/reports vs manual calc (round 16)', () => {
   });
 
   it('reports daily series stay inside the range and sum to totals', async () => {
-    const rev = (await reports.revenue(Q)) as Record<string, any>;
+    const rev = (await reports.revenue(Q)) as {
+      totals: { orders: number; totalChargedCents: number; refundsCents: number };
+      daily: Array<{
+        day: string;
+        orders: number;
+        totalCents: number;
+        subtotalCents: number;
+        taxCents: number;
+        tipsCents: number;
+      }>;
+      byChannel: Array<{ totalCents: number }>;
+    };
     expect(rev.totals.orders).toBe(MANUAL.recognized);
     expect(rev.totals.totalChargedCents).toBe(MANUAL.total);
     expect(rev.totals.refundsCents).toBe(MANUAL.refundsNetted);
-    expect(rev.daily.map((x: any) => x.day)).toEqual(['2026-03-07', '2026-03-08', '2026-03-09']);
-    expect(rev.daily.map((x: any) => x.orders)).toEqual([2, 2, 2]);
-    expect(rev.daily.reduce((n: number, x: any) => n + x.totalCents, 0)).toBe(MANUAL.total);
-    expect(rev.daily.reduce((n: number, x: any) => n + x.subtotalCents, 0)).toBe(MANUAL.subtotal);
-    expect(rev.daily.reduce((n: number, x: any) => n + x.taxCents, 0)).toBe(MANUAL.tax);
-    expect(rev.daily.reduce((n: number, x: any) => n + x.tipsCents, 0)).toBe(MANUAL.tip);
-    expect(rev.byChannel.reduce((n: number, x: any) => n + x.totalCents, 0)).toBe(MANUAL.total);
+    expect(rev.daily.map((x) => x.day)).toEqual(['2026-03-07', '2026-03-08', '2026-03-09']);
+    expect(rev.daily.map((x) => x.orders)).toEqual([2, 2, 2]);
+    expect(rev.daily.reduce((n: number, x) => n + x.totalCents, 0)).toBe(MANUAL.total);
+    expect(rev.daily.reduce((n: number, x) => n + x.subtotalCents, 0)).toBe(MANUAL.subtotal);
+    expect(rev.daily.reduce((n: number, x) => n + x.taxCents, 0)).toBe(MANUAL.tax);
+    expect(rev.daily.reduce((n: number, x) => n + x.tipsCents, 0)).toBe(MANUAL.tip);
+    expect(rev.byChannel.reduce((n: number, x) => n + x.totalCents, 0)).toBe(MANUAL.total);
 
-    const rr = (await reports.reservations(Q)) as Record<string, any>;
+    const rr = (await reports.reservations(Q)) as {
+      totalReservations: number;
+      totalCovers: number;
+      noShowRatePercent: number;
+      daily: Array<{ day: string; covers: number }>;
+    };
     expect(rr.totalReservations).toBe(MANUAL.reservations);
     expect(rr.totalCovers).toBe(MANUAL.coversAllStatuses);
     expect(rr.noShowRatePercent).toBe(33.3);
-    expect(rr.daily.map((x: any) => x.day)).toEqual(['2026-03-07', '2026-03-08', '2026-03-09']);
-    expect(rr.daily.map((x: any) => x.covers)).toEqual([14, 16, 8]);
-    expect(rr.daily.reduce((n: number, x: any) => n + x.covers, 0)).toBe(MANUAL.coversAllStatuses);
+    expect(rr.daily.map((x) => x.day)).toEqual(['2026-03-07', '2026-03-08', '2026-03-09']);
+    expect(rr.daily.map((x) => x.covers)).toEqual([14, 16, 8]);
+    expect(rr.daily.reduce((n: number, x) => n + x.covers, 0)).toBe(MANUAL.coversAllStatuses);
   });
 
   it('gift-card and customers reports match manual calc', async () => {
-    const gc = (await reports.giftCards(Q)) as Record<string, any>;
+    const gc = (await reports.giftCards(Q)) as {
+      soldCount: number;
+      soldCents: number;
+      redeemedCount: number;
+      redeemedCents: number;
+      adjustmentsCents: number;
+      refundsCents: number;
+      outstandingLiabilityCents: number;
+      activeCards: number;
+    };
     expect([gc.soldCount, gc.soldCents]).toEqual([3, 23000]);
     expect([gc.redeemedCount, gc.redeemedCents]).toEqual([2, 6266]);
     expect(gc.adjustmentsCents).toBe(-111);
@@ -252,12 +293,18 @@ describeE2e('dashboard/reports vs manual calc (round 16)', () => {
     expect(gc.outstandingLiabilityCents).toBe(MANUAL.liability);
     expect(gc.activeCards).toBe(MANUAL.activeCards);
 
-    const cust = (await reports.customers(Q, ACTOR)) as Record<string, any>;
+    const cust = (await reports.customers(Q, ACTOR)) as {
+      newCustomers: number;
+      totalCustomers: number;
+      repeatGuests: number;
+      loyalty: { members: number; outstandingPoints: number; lifetimePoints: number };
+      topSpenders: Array<{ email: string }>;
+    };
     expect(cust.newCustomers).toBe(1);
     expect(cust.totalCustomers).toBe(1);
     expect(cust.repeatGuests).toBe(1);
     expect(cust.loyalty).toEqual({ members: 1, outstandingPoints: 900, lifetimePoints: 1800 });
-    expect(cust.topSpenders.map((t: any) => t.email)).toEqual(['rep@x.io']);
+    expect(cust.topSpenders.map((t) => t.email)).toEqual(['rep@x.io']);
   });
 
   it('fall-back repeated hour buckets both copies on the local day', async () => {
@@ -269,9 +316,12 @@ describeE2e('dashboard/reports vs manual calc (round 16)', () => {
     });
     const fall = (await dash.summary(
       { range: 'custom', from: '2026-10-31', to: '2026-11-02' }, ACTOR,
-    )) as Record<string, any>;
+    )) as {
+      revenue: { totalChargedCents: number };
+      timeSeries: Array<{ date: string; orders: number; totalChargedCents?: number }>;
+    };
     expect(fall.revenue.totalChargedCents).toBe(3000);
-    expect(fall.timeSeries.map((b: any) => [b.date, b.orders, b.totalChargedCents])).toEqual([
+    expect(fall.timeSeries.map((b) => [b.date, b.orders, b.totalChargedCents])).toEqual([
       ['2026-10-31', 0, 0], ['2026-11-01', 2, 3000], ['2026-11-02', 0, 0],
     ]);
   });

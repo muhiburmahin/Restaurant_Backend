@@ -1,27 +1,3 @@
-/**
- * Round 44B: notifications flush-queued job time-box + admin
- * synchronous-send cap.
- *
- * flushQueued processed up to 100 claimed rows sequentially at
- * the full provider budget (email ~121s worst case, SMS 10s),
- * outliving the 5m job stage cap and monopolising the tick
- * (the residual round 43C left in notifications). A row is now
- * claimed only inside its channel's send budget
- * (JOB_TIMEOUT_MS - channel worst case - DB margin), keeping
- * the full attempt budget per send — flush is the durable
- * retry the handler path defers to — and rows past the budget
- * are left completely untouched (QUEUED, retry stamp and
- * claim state preserved) for the next tick. Per-channel
- * budgets: an SMS row may start long after the email budget
- * is spent and still finish inside the cap.
- *
- * Admin retryFailedLog emailed inline at the full budget
- * (~121s), outliving the default 60s REQUEST_TIMEOUT_MS. It
- * is now single-attempt (~40s) with a transient failure
- * queued for flush (round 43C admin gift-card precedent).
- * testSend already went through the single-attempt
- * delivery.send path; pinned here so it stays that way.
- */
 import { Logger } from '@nestjs/common';
 import {
   JOB_TIMEOUT_MS, TICK_BUDGET_MS,
@@ -71,10 +47,6 @@ describe('round44B flush budget arithmetic', () => {
   });
 
   it('full attempt budget per send is affordable; SMS window is wider', () => {
-    // Both budgets are positive, so a first row can always
-    // start; a second worst-case email still starts inside
-    // its window and finishes inside the cap, a third cannot
-    // start. Hence no maxAttempts cut in flush.
     expect(FLUSH_EMAIL_SEND_BUDGET_MS).toBeGreaterThan(0);
     expect(EMAIL_SEND_WORST_CASE_MS)
       .toBeLessThan(FLUSH_EMAIL_SEND_BUDGET_MS);
@@ -148,11 +120,6 @@ const row = (over: Rec): Rec => ({
   relatedType: null, relatedId: null, ...over,
 });
 
-/**
- * Run `fn` with Date.now() frozen except that each provider
- * send advances it by the given step, simulating slow sends
- * without real waiting. The flush anchor stays ANCHOR.
- */
 async function withSlowSends(
   rig: ReturnType<typeof flushRig>,
   steps: { emailMs?: number; smsMs?: number },

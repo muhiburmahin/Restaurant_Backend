@@ -1,7 +1,3 @@
-/**
- * Public-content service — website content guests can read (pages, gallery,
- * FAQ, story, press) plus contact messages and newsletter signup.
- */
 import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.schema';
@@ -21,17 +17,6 @@ export {
   verifyNewsletterToken,
 } from './public-content-helpers';
 
-/**
- * PublicContentService — facade over the round-11 split collaborators:
- * - PublicContentQueries: guest page/gallery/FAQ/story/press reads.
- * - PublicContentInbox: contact form + newsletter lifecycle/admin.
- * - PublicContentAdminCatalogue: admin CMS CRUD.
- * - public-content-helpers.ts: URL/data validation, newsletter tokens.
- *
- * Public API is identical to the pre-split service;
- * collaborators are composed here (not Nest providers) sharing the
- * same Prisma instance.
- */
 @Injectable()
 export class PublicContentService {
   private readonly queries: PublicContentQueries;
@@ -40,10 +25,6 @@ export class PublicContentService {
 
   constructor(
     private readonly prisma: PrismaService,
-    // Round 35B: forwarded to the inbox for newsletter token signing
-    // (ConfigModule is global, so Nest always injects it; @Optional
-    // only keeps direct unit-test construction working, and the
-    // newsletter paths fail closed without it).
     @Optional() config?: ConfigService<Env, true>,
   ) {
     this.queries = new PublicContentQueries(prisma);

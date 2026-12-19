@@ -1,28 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-/**
- * Round-36A guard: request-side money must be typed as integer cents in
- * the committed OpenAPI snapshot.
- *
- * Runtime Zod validation requires whole cents for every *Cents request
- * field, but request DTOs long declared them without an explicit
- * ApiProperty type, so the snapshot typed required fields `number` and
- * nullable ones `object` — a generated client happily typed
- * `tipCents: 10.5`, which the API then 400s. Response DTOs were typed
- * `integer` in rounds 22-25; this guard keeps the request side (request
- * bodies and query/path parameters) from regressing.
- *
- * The snapshot is the machine-readable contract and
- * openapi-round12.spec.ts already proves it matches the generated
- * document, so scanning the committed snapshot is sufficient here.
- *
- * Allowlist: none. The one non-scalar request *Cents property,
- * GiftCardConfigDto.amountOptionsCents, is an array whose items must
- * be integer cents — that shape is checked explicitly below rather
- * than allowlisted.
- */
-
 interface SchemaLike {
   $ref?: string;
   type?: string;
@@ -72,11 +50,6 @@ function collectRefs(node: unknown, into: Set<string>): void {
   }
 }
 
-/**
- * Schemas reachable from any operation's requestBody or parameters,
- * transitively through nested $refs (so a DTO nested inside another
- * request DTO counts as request-side).
- */
 function requestSchemaNames(doc: OpenApiLike): Set<string> {
   const names = new Set<string>();
   for (const item of Object.values(doc.paths)) {

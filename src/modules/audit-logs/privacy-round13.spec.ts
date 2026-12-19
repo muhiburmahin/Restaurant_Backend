@@ -1,10 +1,3 @@
-/**
- * Round-13 data-retention/privacy review. Failing-first coverage for:
- * anonymize completeness across ALL models (child rows, free text, JSON
- * payloads, case/formatting variants), export completeness, audit/log
- * PII redaction, consent synchronisation, newsletter unsubscribe, and
- * resume retention. Mocked Prisma — no DB.
- */
 import type { PrismaService } from '../../database/prisma.service';
 import { redact, redactString } from '../../common/logging/json-logger';
 import { phoneVariants, redactAuditValue } from './shared.util';
@@ -18,11 +11,6 @@ import type { JobsService } from '../../common/jobs/jobs.service';
 const EMAIL = 'jane.doe@example.com';
 const PHONE = '+12125550123';
 
-/**
- * Loose shape of the Prisma argument bags the services pass to delegates.
- * The recording mocks capture them verbatim; assertions narrow the fields
- * they check (presence via the helpers below, `where.id.in` via `idIn`).
- */
 type DelegateValue =
   | string
   | number

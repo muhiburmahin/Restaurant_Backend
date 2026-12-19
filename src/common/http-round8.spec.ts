@@ -20,15 +20,6 @@ import {
   validateGuestPhoneHeader,
 } from './validation/header-validation';
 
-/**
- * Round-8 checklist gap audit part 1: error-envelope fields
- * (path/timestamp/errorCode), HTTP status consistency
- * (405/413/415/422/502/504), response compression, per-request
- * timeout, and header validation. Middleware is exercised over a
- * real HTTP server (no supertest dependency), the filter as a pure
- * function. Contract: docs/api/http-status.md.
- */
-
 type Middleware = (
   req: RequestWithId,
   res: ServerResponse,

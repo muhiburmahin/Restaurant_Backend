@@ -1,26 +1,3 @@
-/**
- * Round 49B: deposit-intent payload credential strip + reservation
- * event-payload PII sweep.
- *
- * reservation.deposit_intent_requested carried the guest code (a
- * credential: code + phone unlocks guest actions) plus a trusted
- * amountCents/idempotencyKey. Anonymize's identity scan could
- * dead-letter the intent event, and a poisoned payload could mint
- * a wrong-amount intent. Now the payload is { reservationId } and
- * the handler re-derives amount due (depositRequiredCents minus
- * deposit credit), code (Stripe description/metadata only) and
- * the idempotency key from the DB row. Legacy in-flight payloads
- * still process — their code/amount/key fields are ignored.
- *
- * The reservation notification payloads (confirmed / hold_created
- * / modified / cancelled / completed / no_show / status_changed /
- * reminder via reservationNotificationPayload, plus hold_expired)
- * likewise carried code + guest name/phone/email, and cancelled
- * carried the free-text reason; the loyalty earn event carried
- * the code. All stripped at creation: the notifications handler
- * re-derives recipient/name/code/reason from the DB row at send
- * time (see notifications security-round49b spec).
- */
 import { Logger } from '@nestjs/common';
 import { readFileSync } from 'fs';
 import { join } from 'path';

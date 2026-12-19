@@ -1,20 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-/**
- * Public restaurant response DTOs (round 22A) — OpenAPI documentation
- * of RestaurantConfigService.getPublicRestaurant()
- * (GET /public/restaurant), including the round-21C browser payments
- * config. Documentation only; nothing here runs at request time.
- *
- * Most nested values are full Prisma rows returned verbatim (profile,
- * location, hours, special dates, service periods, dining areas with
- * tables, policies, taxes, fees), so those DTOs carry every column,
- * timestamps included. `ordering` is a picked subset of
- * LocationSettings, `settings` is the public SiteSetting key/value map,
- * and `status` is the computed open/closed verdict (open-status.ts).
- * Nullable means the key is always present with a null value.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TIMESTAMP_EXAMPLE = '2026-12-18T00:00:00.000Z';
 const TIME_PATTERN = '^([01]\\d|2[0-3]):[0-5]\\d$';
@@ -180,12 +165,6 @@ export class PublicRestaurantLocationDto {
   deletedAt!: string | null;
 }
 
-/**
- * Effective hours for the local date (status.today). The five hour
- * fields plus label/isSpecialDate are always present; on a regular
- * (non-special) day the underlying OpeningHour row is spread in, so
- * id/locationId/dayOfWeek/createdAt/updatedAt appear only then.
- */
 export class PublicRestaurantTodayHoursDto {
   @ApiProperty({ example: false })
   isClosed!: boolean;
@@ -725,11 +704,6 @@ export class PublicRestaurantFeeDto {
   updatedAt!: string;
 }
 
-/**
- * Ordering subset of LocationSettings (commission/card-fee internals
- * are not exposed). Null at the root when the location has no settings
- * row yet.
- */
 export class PublicRestaurantOrderingDto {
   @ApiProperty({ example: 'USD' })
   currency!: string;

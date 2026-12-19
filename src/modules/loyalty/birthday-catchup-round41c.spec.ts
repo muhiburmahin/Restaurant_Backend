@@ -1,17 +1,3 @@
-/**
- * Round 41C: bounded birthday missed-window catch-up.
- *
- * Previously the reward was granted only if the job ran on the
- * member's New York birthday; downtime that day lost the year's
- * reward. Now each run covers today plus the previous
- * BIRTHDAY_CATCH_UP_DAYS (7) NY celebration dates, deduped per
- * celebration year via the BIRTHDAY transaction reason.
- *
- * The $queryRaw fake faithfully emulates the SQL predicate from
- * the bound values (today month/day, Feb-29 flag, cursor, and the
- * catch-up month/day pairs inside the Prisma.join fragment), so
- * these tests fail if the service sends the wrong window.
- */
 import {
   BIRTHDAY_CATCH_UP_DAYS,
   birthdayCelebrationWindow,

@@ -1,7 +1,3 @@
-/**
- * Enquiries catalogue service — admins manage the private-dining suites and
- * set menus that guests can enquire about.
- */
 import { Prisma } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import { paginate, type PaginationDto } from '../../common/dto/pagination.dto';
@@ -21,14 +17,6 @@ import {
 /** Admin catalogue collaborator for EnquiriesService (see facade). */
 export class EnquiriesCatalogueService {
   constructor(private readonly prisma: PrismaService) {}
-
-  // ---------------------------------------------------------- admin catalogue
-  // Round-3 finding 4: suites / set menus / catering packages / add-ons
-  // were seed-only. DELETE is referential-safe: a row referenced by any
-  // enquiry is deactivated (isActive=false, hidden publicly, still
-  // listed/reactivatable in admin); an unreferenced row is hard-deleted
-  // so its slug can be reused. Every write is audit-logged in the same
-  // transaction, like the neighbouring admin CRUD.
 
   private catalogueSlug(name: string, slug?: string): string {
     return (
@@ -410,9 +398,6 @@ export class EnquiriesCatalogueService {
       }),
       this.prisma.enquiryAddOn.count(),
     ]);
-    // Round-31C: one unnest aggregate for the whole page instead of
-    // a count per add-on. COUNT(DISTINCT id) matches the previous
-    // addOnSlugs-has count even if a stored array repeats a slug.
     const counts = addOns.length
       ? await this.prisma.$queryRaw<Array<{ slug: string; count: number }>>`
           SELECT slug, COUNT(DISTINCT e.id)::int AS count

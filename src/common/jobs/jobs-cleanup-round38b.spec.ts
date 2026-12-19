@@ -1,15 +1,3 @@
-/**
- * Round-38B cleanupExpired batching regressions.
- *
- * cleanupExpired was one unbounded transaction of 11
- * deleteMany/updateMany statements. It now drains each table in
- * bounded id batches (select ids with `take`, apply by id with the
- * eligibility predicate re-checked), capped per table per tick,
- * stopping at a deadline, with per-table failure isolation.
- * Eligibility (predicates + lt/lte boundaries + fixed `now`) and
- * retention windows are unchanged — pinned below against an
- * in-memory fake that actually evaluates the where clauses.
- */
 import {
   CLEANUP_BATCH_SIZE,
   CLEANUP_MAX_BATCHES_PER_TABLE,
@@ -49,7 +37,6 @@ function matches(row: Row, where: Rec): boolean {
       const c = cond as Rec;
       if (Array.isArray(c.in)) return c.in.includes(value);
       if ('not' in c) {
-        // Round 46C: { not: null } (staffInvite acceptedAt).
         return c.not === null
           ? value !== null && value !== undefined
           : value !== c.not;

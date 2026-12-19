@@ -1,7 +1,3 @@
-/**
- * Staff context service — loads a staff member with their roles and protects
- * the last owner from being removed or locked out.
- */
 import type { Prisma, RoleName } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import { PrismaService } from '../../database/prisma.service';
@@ -12,14 +8,6 @@ import {
   type StaffRow,
 } from './staff-roles';
 
-/**
- * Shared staff persistence/presentation helpers: row loading,
- * owner-guard lock/count, role-row provisioning, staff view,
- * audit snapshot and unique-violation mapping.
- * Composed by StaffService (the facade); not a Nest provider, so
- * module wiring is unchanged. Stateless: every method takes its
- * db/tx handle from the caller, exactly as before the split.
- */
 export class StaffContextService {
   // ---------------------------------------------------------------- helpers
   async loadStaff(
@@ -57,11 +45,6 @@ export class StaffContextService {
     });
   }
 
-  /**
-   * Resolve role rows, creating + grant-syncing any that are missing so a
-   * role assigned before seeding still carries its catalogue permissions
-   * (AuthGuard reads grants from the DB). Only adds missing grants.
-   */
   async ensureRoles(
     tx: Prisma.TransactionClient,
     names: readonly RoleName[],

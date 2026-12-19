@@ -9,12 +9,6 @@ export interface SmsResult {
   providerRef?: string;
 }
 
-/**
- * Transient delivery failure (round 12): provider 429/5xx, network
- * error or timeout — the message may succeed on a later retry, so
- * callers queue it instead of recording a terminal failure. Definitive
- * 4xx rejections (bad number etc.) are not transient.
- */
 export function isTransientDeliveryError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const e = err as Record<string, unknown>;
@@ -38,21 +32,8 @@ export function isTransientDeliveryError(err: unknown): boolean {
   return typeof cause?.code === 'string';
 }
 
-/**
- * Provider worst case for one SMS send (round 41B): a single
- * attempt, hard-aborted at this bound (the signal also covers
- * reading the response body). No in-process retries — callers'
- * queues own retry — so unlike SMTP this is a true total cap,
- * and it already fits inside the default 30s outbox handler
- * timeout on its own.
- */
 export const SMS_SEND_WORST_CASE_MS = 10_000;
 
-/**
- * SMS sender: log-only by default; real Twilio REST call when
- * TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN + TWILIO_FROM_NUMBER are set.
- * Callers must check consent (ConsentRecord / profile) before sending.
- */
 @Injectable()
 export class SmsService {
   private readonly logger = new Logger(SmsService.name);

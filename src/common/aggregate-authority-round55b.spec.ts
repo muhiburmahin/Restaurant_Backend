@@ -1,50 +1,3 @@
-/**
- * Round 55B: aggregate-authority sweep completion.
- *
- * Handler inventory (every registerHandler + payload-id reader):
- * - reservation deposit refund/intent/forfeit, order refund,
- *   payment.succeeded: aggregate pinned in round 54C.
- * - loyalty.earn_reservation: aggregate reservation, payload
- *   unread (50B); loyalty.earn_order: unread acknowledgement.
- *   Legacy points/depositCreditCents/userId never read.
- * - gift-card.purchase.paid/refunded: aggregate is the card (or
- *   payment pre-issuance), payload paymentId is linkage by
- *   design — 55B validates the payment links back to the
- *   aggregate before issuing/clawing back. Payload amounts are
- *   never read; clawback derives from DB refund rows, and the
- *   providerMeta applied-total is shape-guarded.
- * - staff.invited: aggregate User; payload token is linkage by
- *   design (Invitation stores only its hash) — 55B binds
- *   recipient + invitation email to the aggregate user.
- * - Generic EVENT_NOTIFICATIONS (reservation/order/waitlist/
- *   event/enquiry/careers/review/contact/newsletter/gift-card/
- *   payment aggregates): 54C pinned derivation to aggregateId
- *   but payload identity still won when present. 55B: recipient,
- *   name, code, reason, pickupCode, topic, roleTitle, userId and
- *   waitlist smsConsent derive from the aggregate row only.
- *   Payload keeps only shape-checked event-time snapshots:
- *   schedule/party size, careers transition status, event hold
- *   expiry/waitlist position, payment refund-delta amount
- *   (display-only), deposit-required snapshot, and the signed
- *   newsletter link (path-shape checked; host is config-minted
- *   at creation and cannot be re-derived at drain — residual).
- * - order.status_changed: payload toStatus gates the order.ready
- *   forward; recipient/code/pickupCode derive from the aggregate
- *   order, pickupCode only while the row status makes it visible.
- * - payment.alert: staff-only; paymentId is the aggregate (54C),
- *   amount shape-guarded and the Stripe-event body dedupe scoped
- *   to the aggregate (55B).
- * - Waitlist bound-table read-back (not a handler): aggregate is
- *   the entry, payload tableId is the binding by design (no
- *   schema column); 55B validates the table row and derives the
- *   label from it. Residual: a payload naming a different real
- *   fitting table still reads as the binding / held table.
- *
- * Numeric payload shape guards (55B): notification money/count
- * variables render only non-negative integer cents / positive
- * integer counts; enquiry quote/deposit and order total derive
- * from the row; payment delta amounts are display-only.
- */
 import { GiftCardsIssueCommands } from '../modules/gift-cards/gift-cards-issue.commands';
 import { GiftCardsPurchaseCommands } from '../modules/gift-cards/gift-cards-purchase.commands';
 import { NotificationsOutboxService } from '../modules/notifications/notifications-outbox.service';
@@ -77,7 +30,6 @@ function notificationRig(rows: Record<string, unknown>) {
     newsletterSubscriber: model('newsletterSubscriber'),
     giftCard: model('giftCard'),
     payment: model('payment'),
-    // Round 56B: refund ledger for payment.refunded derivation.
     refund: {
       findMany: jest.fn(async () => (rows.refunds as Rec[] | undefined) ?? []),
     },
@@ -303,8 +255,6 @@ describe('round55B generic notifications: aggregate identity wins', () => {
     expect(poisoned.sent('payment.refunded').variables)
       .toMatchObject({ code: 'EO-ORD-1000', amount: '$42.00' });
 
-    // Honest partial-refund delta still renders (display-only;
-    // round 56B capped at / derived from the refund ledger).
     const delta = notificationRig({
       payment,
       refunds: [{ id: 'ref-1', amountCents: 1000 }],
@@ -333,7 +283,6 @@ describe('round55B generic notifications: aggregate identity wins', () => {
       'reservation.confirmed', 'Reservation', 'res1',
       {
         reservationId: 'res-other', email: 'evil@example.com',
-        // Round 56B: valid-shape poison too — row wins anyway.
         partySize: 99, date: '1999-01-01', time: '03:00',
         startsAt: '2026-12-21T00:00:00.000Z',
         depositRequiredCents: 999999,

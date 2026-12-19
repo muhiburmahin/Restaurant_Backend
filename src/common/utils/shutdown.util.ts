@@ -1,24 +1,3 @@
-/**
- * Graceful shutdown (round-6).
- *
- * Why not Nest's enableShutdownHooks()/app.close() alone? The Express
- * adapter's close() destroys open connections immediately
- * (closeOpenConnections), so in-flight requests are cut, and module
- * destroy hooks (Prisma disconnect, jobs) run while the HTTP server is
- * still accepting. The sequence here is:
- *
- *   1. mark draining — /health/ready starts returning 503 so the load
- *      balancer stops sending new traffic to this instance;
- *   2. server.close() — stop accepting, let in-flight requests finish;
- *      idle keep-alive sockets are closed at once;
- *   3. after `timeoutMs`, force-close whatever is left;
- *   4. app.close() — module destroy hooks: jobs timer cleared + tick
- *      awaited (bounded), then Prisma disconnects.
- *
- * The platform's termination grace period must exceed timeoutMs plus
- * the jobs shutdown wait (20s) — see docs/deployment/README.md.
- */
-
 let draining = false;
 
 export function isDraining(): boolean {

@@ -1,15 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { PageMetaDto } from '../public-content/public-content-response.dto';
 
-/**
- * Loyalty response DTOs (round 23A) — OpenAPI documentation of the
- * exact shapes returned by LoyaltyService (public rules, account
- * balance/history/redeem-quote, admin config/members/adjust).
- * Documentation only. Enum values mirror prisma/schema.prisma
- * (LoyaltyTier / LoyaltyTxnType). Transaction and member rows are
- * returned verbatim (full Prisma rows, timestamps included).
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 
 export const LOYALTY_TIER_VALUES = ['MEMBER', 'REGULAR', 'VIP'] as const;
@@ -25,11 +16,6 @@ export class LoyaltyTierRungResponseDto {
   @ApiProperty({ type: 'integer', example: 1000, description: 'Lifetime points needed to reach this tier' }) minLifetimePoints!: number;
 }
 
-/**
- * Sanitized loyalty config — data of GET /public/loyalty/rules,
- * GET /admin/loyalty/config and PATCH /admin/loyalty/config.
- * Public rules sort tiers by threshold ascending.
- */
 export class LoyaltyRulesResponseDto {
   @ApiProperty({ type: 'integer', example: 1 }) earnPointsPerDollar!: number;
   @ApiProperty({ type: 'integer', example: 500, description: 'Points are redeemed in blocks of this size' }) redeemPoints!: number;

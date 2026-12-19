@@ -1,12 +1,3 @@
-/**
- * Round-17B media review:
- * 1. Download filenames kept unicode bidi-override/control characters:
- *    a crafted originalname (e.g. "photo\u202Efdp.pdf") could visually
- *    spoof the saved file's extension in the browser/OS download UI.
- * 2. The media-library list excluded private assets by credit prefix
- *    only; an asset marked private by its private:// URL alone (the
- *    other half of isPrivateAsset) would still be enumerated.
- */
 import { MediaService, safeDownloadFileName } from './media.service';
 
 describe('round17B: safeDownloadFileName', () => {

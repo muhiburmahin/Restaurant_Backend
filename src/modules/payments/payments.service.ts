@@ -1,8 +1,3 @@
-/**
- * Payments service — the front door for money: card payments, payment
- * status, Stripe webhooks and refunds. The detailed steps live in the
- * payments-*.ts helper files.
- */
 import { Injectable, Optional, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../database/prisma.service';
@@ -40,22 +35,6 @@ export {
   WEBHOOK_CLAIM_STALE_MS,
 } from './payments-shared';
 
-/**
- * Payments core: Stripe PaymentIntents, signed webhooks, refunds.
- *
- * Invariants:
- *  - A payment is only ever marked paid from a verified webhook, a
- *    server-side PaymentIntent retrieve, or (stub mode only, clearly
- *    labelled) an explicit demo confirm. Browser redirects are NEVER
- *    trusted as proof of payment.
- *  - Webhook events are persisted once by stripeEventId; redelivery of a
- *    processed event is a no-op; out-of-order failure-after-success is
- *    ignored (see webhook-logic.ts).
- *  - Side effects (order paid, deposit held + reservation confirmed,
- *    gift-card.purchase.paid outbox event) run inside the same DB
- *    transaction as the payment status change, guarded by a status
- *    compare-and-swap so concurrent deliveries cannot double-apply.
- */
 @Injectable()
 export class PaymentsService implements OnModuleInit {
   private readonly intents: PaymentsIntents;
@@ -104,17 +83,11 @@ export class PaymentsService implements OnModuleInit {
     }
   }
 
-  // Round 37C pattern: re-init must not double-register.
   private jobsInitialized = false;
 
   onModuleInit(): void {
     if (this.jobsInitialized) return;
     this.jobsInitialized = true;
-    // Round 39B: bounded backstop for lost webhooks — re-checks
-    // stale PENDING payments / refunds against the provider and
-    // settles only through the existing CAS paths (see
-    // payments-reconciliation.ts). The jobs framework supplies the
-    // tick advisory lock, per-job timeout and overlap guard.
     this.jobs?.register('payments.reconcile-stale', async (now) => {
       await this.reconcileStalePayments(now);
     });
@@ -169,7 +142,6 @@ export class PaymentsService implements OnModuleInit {
     return this.refunds.listRefunds(query);
   }
 
-  /** Round 39B stale payment/refund reconciliation pass (job body). */
   reconcileStalePayments(
     now?: Date,
     deadlineMs?: number,

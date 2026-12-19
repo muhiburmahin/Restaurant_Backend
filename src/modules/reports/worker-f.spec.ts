@@ -214,8 +214,6 @@ describe('CSV export injection safety', () => {
     const csv = buildCsv(['name', 'note'], [['=HYPERLINK("x")', 'ok'], ['Ann', '@evil']]);
     expect(csv).toContain("'=HYPERLINK");
     expect(csv).toContain("'@evil");
-    // Round 20A: CSV downloads start with a UTF-8 BOM (Excel-on-Windows
-    // unicode detection), then the header row — no longer header-first.
     expect(csv.startsWith('\uFEFFname,note\r\n')).toBe(true);
   });
   it('buildPdf produces a valid PDF header/trailer', () => {

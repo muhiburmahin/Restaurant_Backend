@@ -1,25 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { createHash } from 'crypto';
 
-/**
- * In-memory TTL cache for PUBLIC, anonymous, read-only payloads
- * (public menu / content / theme). No Redis (ADR-0003: single
- * restaurant, low cost).
- *
- * MULTI-INSTANCE CAVEAT: this cache lives in one process. With more
- * than one API instance, an admin write invalidates only the instance
- * that served the write; other instances keep serving their copy
- * until the TTL expires (<= PUBLIC_CACHE_TTL_SECONDS, menu capped at
- * 30s). That bounded staleness is the accepted trade-off for running
- * without Redis. If the deployment ever scales past one instance AND
- * instant cross-instance invalidation becomes a requirement, move
- * this behind a shared store (Redis) or a Postgres LISTEN/NOTIFY
- * invalidation channel — do not just raise the TTL.
- *
- * Safety rules enforced by PublicCacheInterceptor, not here: only
- * GET, only routes explicitly decorated, never when the request
- * carries Authorization/Cookie, errors are never cached.
- */
 export interface PublicCacheEntry<T = unknown> {
   data: T;
   etag: string;
@@ -32,14 +13,7 @@ export const PUBLIC_CACHE_MAX_ENTRIES = 512;
 @Injectable()
 export class PublicCacheService {
   private readonly entries = new Map<string, PublicCacheEntry>();
-  // Round-11: per-namespace generation, bumped on every invalidation.
-  // A cache miss captures the generation before running the handler and
-  // only stores if it is unchanged afterwards — otherwise an admin
-  // write that landed mid-read would be undone by the stale store.
   private readonly generations = new Map<string, number>();
-  // Round 19C: clear() must also fence in-flight reads of namespaces
-  // that were never invalidated (absent from the map above); a global
-  // counter folded into every generation does that.
   private globalGeneration = 0;
 
   generation(namespace: string): number {

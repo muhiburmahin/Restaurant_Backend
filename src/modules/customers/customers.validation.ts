@@ -1,7 +1,3 @@
-/**
- * Customers validation — checks customer create/update, anonymize and
- * preference requests before they reach the service.
- */
 import { z } from 'zod';
 import {
   enumSchema,
@@ -11,16 +7,6 @@ import {
   plainString,
   strictObject,
 } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring the DTOs in customers.service.ts
- * exactly (strict unknown-key rejection). These DTOs are looser
- * than auth/staff — no trimming, no minimum lengths, phone is only
- * max-30 (the service normalizes/validates it), email has no
- * max-length — and the schemas keep that looseness rather than
- * tightening silently. Optional fields accept null/undefined like
- * @IsOptional(); consent flags must be real JSON booleans.
- */
 
 const booleanField = (field: string) =>
   z

@@ -6,8 +6,6 @@ export const MAX_PAGE_SIZE = 100;
 export const MAX_PAGE = 10_000;
 
 export class PaginationDto {
-  // Explicit type: an inferred `page = 1` emits design:type Object,
-  // which Swagger rendered as an empty allOf Object schema (round 12).
   @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: MAX_PAGE, default: 1 })
   @IsOptional()
   @Type(() => Number)

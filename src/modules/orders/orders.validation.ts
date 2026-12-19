@@ -1,19 +1,8 @@
-/**
- * Orders validation — checks order quotes, checkout details, addresses and
- * tracking codes before they reach the service.
- */
 import { z } from 'zod';
 import {
   formatBoundValue,
   formatCharBound,
 } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring orders.dto.ts (nested line/address
- * objects are .strict() too). Unknown keys are rejected with a
- * field-level envelope error (see ZodValidationPipe). List queries
- * re-add the skip/take getters the service reads from PaginationDto.
- */
 
 const str = (field: string, max: number, min = 0) =>
   z

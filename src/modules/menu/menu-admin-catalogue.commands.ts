@@ -357,8 +357,6 @@ export class MenuAdminCatalogueCommands {
     const merged = { ...before, ...definedOnly(dto) };
     this.validateItemWindow(merged.availableFrom, merged.availableTo, merged.availableDays);
     if (dto.priceCents !== undefined && dto.priceCents !== before.priceCents) {
-      // Round-18C: lowering the base price must not push a delta-priced
-      // variant's effective price out of the orderable 0..1,000,000 range.
       const variants = await this.prisma.menuItemVariant.findMany({
         where: { menuItemId: id, priceCents: null },
         select: { name: true, priceDeltaCents: true },

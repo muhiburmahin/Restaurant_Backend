@@ -1,20 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PageMetaDto } from '../public-content/public-content-response.dto';
 
-/**
- * Gift-card response DTOs (round 24C) — OpenAPI documentation of the
- * exact shapes returned by the gift-cards purchase / redeem / admin
- * commands. Documentation only.
- *
- * Secret semantics: a card's redemptionCode is shown exactly once,
- * in the issuance response, and is never stored (only its hash is).
- * It is therefore NEVER typed as always-present: admin issue returns
- * it as a string on first issuance and null on an idempotent replay;
- * corporate-order cards carry it only when no recipient was given
- * (recipient cards are emailed their code instead), and replayed
- * corporate batches omit it entirely.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TS_EXAMPLE = '2026-12-18T00:00:00.000Z';
 
@@ -57,11 +43,6 @@ export class AdminGiftCardDesignListResponseDto {
   @ApiProperty({ type: PageMetaDto }) meta!: PageMetaDto;
 }
 
-/**
- * data of DELETE /admin/gift-cards/designs/:id. A design used by
- * issued cards is deactivated instead of deleted (isActive:false is
- * present only in that branch).
- */
 export class GiftCardDesignDeletedResponseDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
   @ApiProperty({ example: true, description: 'False when the design was deactivated instead of deleted' }) deleted!: boolean;
@@ -102,11 +83,6 @@ export class GiftCardIssuedCodesResponseDto {
   @ApiProperty({ type: [String], example: ['EO-GIFT-1001'], description: 'Public card references (never redemption secrets)' }) giftCardCodes!: string[];
 }
 
-/**
- * data of POST /public/gift-card-orders/:paymentId/confirm-stub.
- * A repeat call on an already-paid order returns alreadyPaid:true
- * instead of stub/issued.
- */
 export class ConfirmStubGiftCardOrderResponseDto {
   @ApiProperty({ example: ID_EXAMPLE, description: 'The purchase payment id' }) orderId!: string;
   @ApiProperty({ enum: ['PAID'], example: 'PAID' }) status!: 'PAID';
@@ -216,12 +192,6 @@ export class GiftCardRedemptionResponseDto {
   @ApiProperty({ format: 'date-time', example: TS_EXAMPLE }) createdAt!: string;
 }
 
-/**
- * data of GET /admin/gift-cards/:id — the full card row with
- * codeHash/pinHash stripped (secrets are never returned), plus its
- * design, latest 100 transactions, all deliveries and latest 100
- * redemptions.
- */
 export class AdminGiftCardDetailResponseDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
   @ApiProperty({ example: 'EO-GIFT-1001', description: 'Public card reference' }) code!: string;
@@ -250,13 +220,6 @@ export class AdminGiftCardDetailResponseDto {
   @ApiProperty({ type: [GiftCardRedemptionResponseDto], description: 'Newest first, at most 100' }) redemptions!: GiftCardRedemptionResponseDto[];
 }
 
-/**
- * data of POST /admin/gift-cards/issue. redemptionCode is the
- * one-time secret: a string on first issuance, null on an
- * idempotent replay (it is never stored; use resend-delivery to
- * email a fresh code). deliveryFailed is present only when an
- * email delivery was requested and failed.
- */
 export class AdminIssueGiftCardResponseDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
   @ApiProperty({ example: 'EO-GIFT-1001', description: 'Public card reference' }) reference!: string;
@@ -273,12 +236,6 @@ export class AdminIssueGiftCardResponseDto {
   @ApiPropertyOptional({ example: 'Idempotent replay: original card returned, no second card issued.', description: 'Present only on an idempotent replay' }) note?: string;
 }
 
-/**
- * One card inside a corporate order. redemptionCode is present only
- * for cards with no recipient (returned once to the admin buyer);
- * recipient cards are emailed their code and carry recipientEmail
- * instead. On an idempotent replay no card carries a code.
- */
 export class CorporateGiftCardResponseDto {
   @ApiProperty({ example: 'EO-GIFT-1001', description: 'Public card reference' }) reference!: string;
   @ApiProperty({ type: 'string', nullable: true, example: 'X7K2' }) codeLast4!: string | null;
@@ -320,10 +277,6 @@ export class AdminDisableGiftCardResponseDto {
   @ApiProperty({ type: 'integer', example: 3500, description: 'Balance at disable time (not zeroed)' }) balanceCents!: number;
 }
 
-/**
- * data of POST /admin/gift-cards/:id/resend-delivery. A fresh
- * secret is generated and emailed; it is never returned here.
- */
 export class AdminResendGiftCardDeliveryResponseDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
   @ApiProperty({ example: 'EO-GIFT-1001' }) reference!: string;

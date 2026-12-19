@@ -108,20 +108,6 @@ export class GiftCardContext {
   }
 }
 
-/**
- * Round 55B aggregate linkage for gift-card purchase events.
- * Creation sites (payments settlement/refunds) set
- * aggregateType='GiftCard', aggregateId = payment.giftCardId ??
- * payment.id, and carry paymentId in the payload — the aggregate
- * alone cannot name the payment once a card exists, so the
- * payload id is linkage by design. It is only honoured when the
- * payment row links back to the aggregate: the payment itself
- * (pre-issuance, giftCardId still null), its first issued card
- * (payment.giftCardId, stamped at issuance), or any card in
- * providerMeta.issuedGiftCardIds. A payload paymentId naming
- * another guest's purchase fails this check and the handler
- * refuses instead of issuing/clawing back that guest's cards.
- */
 export function giftPurchaseAggregateMatches(
   aggregateId: string,
   payment: { id: string; giftCardId?: string | null },

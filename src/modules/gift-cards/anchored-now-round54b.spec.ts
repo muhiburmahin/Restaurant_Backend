@@ -1,23 +1,3 @@
-/**
- * Round 54B: gift-card handler anchored-now adoption + corporate
- * enquiry payload strip.
- *
- * 53B gave outbox handlers an advancing DB-anchored `event.nowAt`,
- * but the gift-card.purchase.paid handler never forwarded it:
- * issueFromPaidPayment judged scheduled-delivery deliverNow and
- * the expiry base on the instance clock, so an instance ahead of
- * the DB emailed a scheduled card early (secret minted and
- * spendable before its date) and one behind deferred a due card
- * while stamping expiry from its lagging clock. The handler now
- * forwards event.nowAt; direct/stub callers omit it and keep the
- * instance fallback.
- *
- * 53C residual: corporateEnquiry still enqueued enquiry.received
- * with {code, email, name}. It now carries {enquiryId, type}
- * only — the enquiries creation shape — and the notifications
- * handler derives recipient/name/code from the Enquiry row
- * (render pin below).
- */
 import { Logger } from '@nestjs/common';
 import { NotificationsOutboxService } from '../notifications/notifications-outbox.service';
 import {

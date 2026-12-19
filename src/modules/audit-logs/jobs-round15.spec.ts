@@ -14,35 +14,6 @@ import { ReservationsService } from '../reservations/reservations.service';
 import { StaffService } from '../staff/staff.service';
 import { WaitlistService } from '../waitlist/waitlist.service';
 
-/**
- * Round-15 jobs/scheduler completeness.
- *
- * Defects found & fixed:
- *  D1 payment.duplicate_paid / payment.paid_after_cancel were emitted
- *     with no outbox handler: 5 retries -> dead-letter, guest never
- *     told about the refund. Now notification-mapped.
- *  D2 Built-in cleanup nulled ExportJob.fileUrl BEFORE the
- *     exports.purge-expired domain job ran (cleanup stage precedes
- *     domain jobs), so the purge could never find/delete the PII
- *     file. Cleanup now flips status only; purge owns the pointer.
- *  D3 Export/resume purge deleted the DB pointer/row even when the
- *     storage delete failed, orphaning PII files unretryably.
- *  D4 Gift delivery: expired/disabled scheduled cards stayed
- *     SCHEDULED forever (poison starving take:100), stale PENDING
- *     deliveries were never retried, and a missing recipient was
- *     silently counted as delivered with the row stuck PENDING.
- *  D5 Cleanup never touched code-verification buckets, legacy
- *     refresh tokens, PENDING staff invitations past expiry, SENT
- *     outbox rows (PII/token payloads), or stale RUNNING exports.
- *  D6 A synchronously-throwing job escaped per-job isolation and
- *     aborted the whole tick; an abandoned cleanup could overlap
- *     itself; onModuleInit re-entry leaked intervals and a
- *     destroy->init cycle never ticked again; no tick ran until a
- *     full interval after boot.
- *  D7 A reservation reminder drained late (after seating/cancel)
- *     was still texted to the guest.
- */
-
 type Rec = Record<string, unknown>;
 const stub = {} as never;
 const configStub = {
@@ -52,9 +23,6 @@ const configStub = {
 function cleanupPrisma(locked = true) {
   const calls: Array<[string, Rec]> = [];
   const model = (name: string) => ({
-    // Round 38B: cleanup selects a batch of ids, then applies by id
-    // with the predicate re-checked (assertions below read the
-    // predicate off the deleteMany/updateMany call).
     findMany: jest.fn(async (arg: Rec) => {
       calls.push([`${name}.findMany`, arg]);
       return [{ id: `${name}-1` }];

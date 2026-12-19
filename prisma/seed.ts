@@ -1,22 +1,3 @@
-/**
- * Ember & Oak seed — canonical sample dataset from the design handover.
- * Idempotent and NON-destructive on re-run: admin-editable rows use
- * update:{} so settings/prices/status/points/suspensions survive.
- * Sample rows are labelled as sample where guest-visible; press/legal
- * stay placeholders.
- *
- * Passwords (audit finding 1): no hardcoded passwords anywhere. Each
- * account takes its password from its SEED_*_PASSWORD env var; outside
- * production a missing one is generated randomly and printed ONCE when
- * the account is first created. Production seeding is refused unless
- * SEED_ALLOW_PRODUCTION=true AND every account password is set in env
- * (min 12 chars); a set-but-weak (<12) env password is refused in any
- * environment. Re-seed also repairs half-provisioned seed accounts
- * (missing role grant / staff profile / customer profile) left by a
- * crashed earlier run, without resetting passwords or suspensions.
- *
- * Run: npm run db:seed   (needs DATABASE_URL)
- */
 import { randomBytes } from 'crypto';
 import { PrismaClient, type RoleName } from '@prisma/client';
 import {
@@ -40,14 +21,6 @@ import {
   SEED_SUPPLIERS, SEED_TEAM, SEED_TIMELINE,
 } from './seed-demo-content';
 
-/**
- * Seed identity (round 7): parameterized via the same RESTAURANT_*
- * env vars the API uses, plus SEED_* overrides. Defaults reproduce
- * the Ember & Oak demo exactly. Set these BEFORE the first seed on a
- * new client database: re-seeding never rewrites existing rows
- * (update:{}), so changing them later does not rebrand a live DB —
- * use Admin settings for that. See docs/TEMPLATE-REUSE-GUIDE.md.
- */
 export interface SeedIdentity {
   name: string; timezone: string; currency: string; locale: string;
   domain: string; contactEmail: string; ownerEmail: string;
@@ -83,9 +56,6 @@ export function resolveSeedIdentity(env: NodeJS.ProcessEnv = process.env): SeedI
   const domain = restaurantDomain(env);
   const timezone = restaurantTimezone(env);
   const isDefaultBrand = name === DEFAULT_RESTAURANT_NAME;
-  // City follows the timezone's city segment (Europe/London -> London)
-  // instead of always seeding "New York" (round-15 rehearsal: a London
-  // GBP restaurant was seeded as "Blue Fork Bistro \u2014 New York").
   const tzCity = timezone.split('/').pop()?.replace(/_/g, ' ') || 'New York';
   return {
     name,

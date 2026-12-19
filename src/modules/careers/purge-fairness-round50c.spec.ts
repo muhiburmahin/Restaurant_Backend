@@ -1,17 +1,3 @@
-/**
- * Round 50C: careers resume purge poison-row fairness.
- *
- * Pre-50C the batch (500) was the whole scan window: 500
- * permanently-failing oldest rows (traversal publicId, S3 selected)
- * filled every batch and starved newer purgeable resumes forever.
- * The sweep now keyset-pages oldest-first in 500-row pages until
- * 500 rows are purged, the pool is exhausted, the scan cap (2000
- * examined) is reached, or the deadline hits. The fake below
- * implements the SQL eligibility/keyset/LIMIT semantics the service
- * relies on (credit, soft-deleted any age OR unclaimed >24h and
- * NOT EXISTS referenced), so paging past poison rows is proven, not
- * mocked into existence.
- */
 import { Logger } from '@nestjs/common';
 import {
   CAREERS_RESUME_PURGE_BATCH_SIZE,

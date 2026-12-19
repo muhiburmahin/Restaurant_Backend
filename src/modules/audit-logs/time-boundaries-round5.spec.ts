@@ -1,17 +1,3 @@
-/**
- * Round-5 timezone / DST / boundary adversarial tests.
- *
- * Business timezone America/New_York, storage UTC. Convention pinned
- * throughout: windows are [start, end) — an instant exactly AT a close /
- * expiry / deadline is already closed/expired — except where a policy
- * explicitly says otherwise (free cancellation AT the deadline is free;
- * promo validity includes both endpoint instants; last seating AT the
- * kitchen-close minute is bookable).
- *
- * Tests named DEFECT (round5-Tn) assert the correct invariant and fail
- * against the pre-fix code; the rest pin behaviour that already held.
- * No DB: Prisma is faked, following concurrency-round2.spec.ts patterns.
- */
 import {
   computeServiceWindows,
   evaluateCancellation,
@@ -474,13 +460,6 @@ describe('loyalty birthday-reward year boundaries (no points-expiry policy exist
     };
     const prisma: Rec = {
       siteSetting: { findUnique: jest.fn(async () => null) },
-      // Round 37C: month/day filtered raw query; emulate its
-      // predicate from the bound values (month, day, feb29, cursor).
-      // Round 42C: also emulate the round-41C catch-up pairs inside
-      // the Prisma.join fragment (bound after the first cursor), and
-      // return birthMonth/birthDay like the real SELECT, so this
-      // fake cannot pass for the wrong reason if catch-up regresses
-      // (previously it ignored the catch-up dates entirely).
       $queryRaw: jest.fn(async (...args: unknown[]) => {
         const [, month, day, includeFeb29, cursorId, pastSql] = args as [
           unknown, number, number, boolean, string,
@@ -505,7 +484,6 @@ describe('loyalty birthday-reward year boundaries (no points-expiry policy exist
           : [];
       }),
       loyaltyAccount: { findUnique: jest.fn(async () => account) },
-      // Round 55C: page already-rewarded pre-check fake.
       loyaltyTransaction: {
         findMany: jest.fn(async ({ where }: { where: Rec }) => {
           if (!prior) return [];
@@ -551,12 +529,6 @@ describe('loyalty birthday-reward year boundaries (no points-expiry policy exist
   it('Feb-29 members are rewarded on Feb 29 in leap years; Mar 1 grants only as 41C catch-up', async () => {
     const leap = loyaltyFakes(new Date('2000-02-29T00:00:00.000Z'), null);
     expect((await leap.service.grantBirthdayRewards(new Date('2028-02-29T17:00:00.000Z'))).granted).toBe(1);
-    // Round 42C correction: this used to expect 0 on Mar 1 of a leap
-    // year, but that passed only because the fake ignored the
-    // round-41C catch-up window. Real semantics: a Mar-1 run covers
-    // Feb 29 as a catch-up date, so a member missed on the day is
-    // granted (deduped per year if already rewarded on Feb 29).
-    // Full catch-up coverage: birthday-catchup-round41c.spec.ts.
     const mar1 = loyaltyFakes(new Date('2000-02-29T00:00:00.000Z'), null);
     expect((await mar1.service.grantBirthdayRewards(new Date('2028-03-01T17:00:00.000Z'))).granted).toBe(1);
     // Bounded: Mar 8 is 8 days after Feb 29 — outside the window.
@@ -781,8 +753,6 @@ describe('event hold expiry boundary', () => {
   it('DEFECT (round5-T11): payment landing after hold expiry must not confirm (seats may be resold)', async () => {
     const updateMany = jest.fn(async (_args: { where: Rec }) => ({ count: 0 }));
     const prisma: Rec = {
-      // Round 49B: handler derives linkage/eligibility from the
-      // payment row, not the payload ids.
       payment: {
         findUnique: jest.fn(async () => ({
           id: 'p1', purpose: 'EVENT_TICKET', status: 'PAID',
@@ -857,7 +827,6 @@ describe('notification date/time rendering (UTC storage, NY display)', () => {
       notificationTemplate: { findUnique: jest.fn(async () => null) },
       consentRecord: { findFirst: jest.fn(async () => null) },
       siteSetting: { findUnique: jest.fn(async () => null) },
-      // Round 55B: recipient/code derive from the aggregate row.
       reservation: {
         findUnique: jest.fn(async () => ({
           guestName: 'Jane', guestEmail: 'jane@example.com',

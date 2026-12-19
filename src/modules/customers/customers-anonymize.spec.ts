@@ -1,10 +1,3 @@
-/**
- * Anonymize audit scrub (round-2 audit fix): the prior-snapshot redaction
- * used to be `take: 1000` inside the core transaction, so audit rows
- * beyond 1,000 kept PII. It now runs after the core commit in cursor
- * batches of AUDIT_SCRUB_BATCH_SIZE, each in its own transaction, and is
- * resumable by re-running anonymize. Mocked Prisma — no DB.
- */
 import type { PrismaService } from '../../database/prisma.service';
 import { AUDIT_SCRUB_BATCH_SIZE, CustomersService } from './customers.service';
 

@@ -1,22 +1,3 @@
-/**
- * Round-17B adversarial auth/session review.
- *
- * Defects encoded here (failing before the fix):
- * 1. INVITED accounts were usable: assertAccountUsable/AuthGuard blocked
- *    SUSPENDED/DEACTIVATED but not INVITED, and password-reset issued +
- *    redeemed links for INVITED/DEACTIVATED accounts — so an invitee (or
- *    a deactivated-then-reactivated invitee) could set a password via
- *    forgot-password and log in as staff without ever accepting (or after
- *    the invite was revoked/expired).
- * 2. changePassword/deleteMe verified the current password even while
- *    the account was locked, so a stolen access token could brute-force
- *    past the login lockout (recordFailedAttempt no-ops while locked).
- * 3. Passwords were hashed byte-exact: the same password typed in NFC on
- *    one device and NFD on another did not verify.
- * 4. firstName was interpolated into auth email bodies unsanitised, so a
- *    crafted name could inject extra lines/links into an official
- *    verification/reset email sent to someone else's address.
- */
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import { AuthGuard } from '../../common/guards/auth.guard';

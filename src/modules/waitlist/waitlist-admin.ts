@@ -1,5 +1,3 @@
-/** Admin waitlist operations + stale-entry expiry sweep
- * (round-11 split from WaitlistService). */
 import { Logger } from '@nestjs/common';
 import type { Prisma, WaitlistEntry, WaitlistStatus } from '@prisma/client';
 import { randomInt } from 'crypto';
@@ -54,17 +52,10 @@ export class WaitlistAdmin {
       }),
       this.prisma.waitlistEntry.count({ where }),
     ]);
-    // Round-31C: batched serialization (was 2-3 sequential queries
-    // per row: position count + location + bound table).
     const serialized = await this.context.serializeMany(items);
     return paginate(serialized, total, query.page, query.limit);
   }
 
-  /**
-   * Fitting, currently-free tables for an entry: right location/area,
-   * seats fit, no overlapping blocking reservation, and not already
-   * bound to another live NOTIFIED/CLAIMED hold.
-   */
   private async fittingFreeTables(
     tx: Prisma.TransactionClient,
     entry: WaitlistEntry,
@@ -133,16 +124,6 @@ export class WaitlistAdmin {
     return fitting.filter((t) => !busyIds.has(t.id));
   }
 
-  /**
-   * Round-10 promotion fairness: a WAITING party may only be promoted
-   * (notify / direct seat) when no earlier, non-stale WAITING party at
-   * the same location also fits the chosen table (party size + area
-   * preference). An earlier party that cannot fit this table (too
-   * large/small, or waiting for another area) does not block — that
-   * is utilisation, not queue-jumping. Stale entries (positionOf
-   * already treats them as holding no queue place) cannot be promoted
-   * ahead of the fresh queue at all.
-   */
   private async assertQueueFair(
     tx: Prisma.TransactionClient,
     entry: WaitlistEntry,
@@ -229,9 +210,6 @@ export class WaitlistAdmin {
           include: { area: true },
         });
       }
-      // Round 53C: ids/numbers only — phone/name and current
-      // SMS consent derive from the WaitlistEntry row at drain.
-      // tableId/tableLabel stay: boundTable() reads them back.
       await this.outbox.enqueue(tx, {
         aggregateType: 'WaitlistEntry',
         aggregateId: id,
@@ -259,13 +237,6 @@ export class WaitlistAdmin {
     return this.context.serialize(updated);
   }
 
-  /**
-   * Admin: seat the party. Creates a blocking walk-in reservation
-   * assignment for the bound (or best fitting free) table, so the
-   * table cannot be double-sold to a reservation. With no fitting
-   * free table the party is NOT marked SEATED unassigned (same rule
-   * as notify); the host seats them once a table frees up.
-   */
   async seat(id: string, tableId?: string, actorId?: string) {
     const result = await this.prisma
       .$transaction(async (tx) => {

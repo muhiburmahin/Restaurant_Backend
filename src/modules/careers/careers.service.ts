@@ -1,50 +1,50 @@
-/**
- * Careers service — job roles and applications: guests see roles and apply,
- * admins manage roles and applicants. Exception: this file also holds the
- * DTOs, controllers and module (see docs/architecture/project-structure.md).
- */
 import {
-  Body, Controller, Delete, Get, Header, Injectable, Logger, Module,
-  OnModuleInit, Optional, Param, Patch, Post, Query, StreamableFile,
-  UploadedFile as UploadedFileParam, UseInterceptors,
+  Injectable,
+  Logger,
+  OnModuleInit,
+  Optional,
+  StreamableFile,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBearerAuth, ApiOperation, ApiTags, PartialType, ApiProperty, ApiPropertyOptional, ApiParam, ApiQuery } from '@nestjs/swagger';
-import { ApiCreatedTypedEnvelopeResponse, ApiErrorEnvelopeResponses, ApiFileDownloadResponse, ApiOkTypedEnvelopeResponse } from '../../common/decorators/api-envelope.decorator';
-import { AdminApplicationDetailResponseDto, AdminApplicationListResponseDto, AdminCareerRoleListResponseDto, ApplyResponseDto, CareerRoleResponseDto, DeleteCareerRoleResponseDto, JobApplicationResponseDto, PublicCareerRoleDto, PublicCareerRoleListResponseDto, ResumeUploadResponseDto } from './careers-response.dto';
-import { Throttle } from '@nestjs/throttler';
-import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
-import { Prisma, type ApplicationStatus, type CareerRole, type JobApplication } from '@prisma/client';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { RequirePermissions } from '../../common/decorators/permissions.decorator';
-import { Public } from '../../common/decorators/public.decorator';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsEmail,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import {
+  Prisma,
+  type ApplicationStatus,
+  type CareerRole,
+  type JobApplication,
+} from '@prisma/client';
 import { ListQueryDto, parseSort } from '../../common/dto/list-query.dto';
 import { paginate } from '../../common/dto/pagination.dto';
 import { AppError } from '../../common/errors/app-error';
-import { Idempotent } from '../../common/idempotency/idempotency';
 import { assertPublicHttpUrl, sniffMimeType } from '../../common/utils/security.util';
 import { safeDownloadFileName } from '../media/media.service';
 import { StorageService } from '../../integrations/storage/storage.service';
 import { JobsService } from '../../common/jobs/jobs.service';
 import { randomUUID } from 'crypto';
-import type { AuthenticatedUser } from '../../common/utils/authenticated-user.util';
 import { PrismaService } from '../../database/prisma.service';
 import { anonymizedEmail, codeRef } from '../../config/brand';
 import {
-  assertEnumFilter, assertPhone, createWithReferenceCode, enqueueOutbox,
-  normalizePhoneE164, parseReferenceSuffix, validationError, writeAudit,
+  assertEnumFilter,
+  assertPhone,
+  createWithReferenceCode,
+  enqueueOutbox,
+  normalizePhoneE164,
+  parseReferenceSuffix,
+  validationError,
+  writeAudit,
 } from '../audit-logs/shared.util';
-import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
-import { idParamSchema } from '../../common/validation/zod-helpers';
-import {
-  adminRoleQuerySchema,
-  applicationQuerySchema,
-  applySchema,
-  roleQuerySchema,
-  updateApplicationSchema,
-  updateRoleSchema,
-  upsertRoleSchema,
-} from './careers.validation';
 
 export const DEPARTMENTS = ['KITCHEN', 'FRONT_OF_HOUSE', 'BAR', 'MANAGEMENT'] as const;
 export const APPLICATION_STATUSES = ['NEW', 'REVIEWING', 'INTERVIEW', 'HIRED', 'REJECTED'] as const;
@@ -52,45 +52,9 @@ export const RESUME_MAX_BYTES = 5 * 1024 * 1024;
 export const PRIVATE_RESUME_CREDIT = 'private:resume';
 /** Unclaimed resume uploads expire after 24h (see uploadResume). */
 export const RESUME_ORPHAN_TTL_MS = 24 * 3600 * 1000;
-/**
- * Retention (round 13): a REJECTED application's personal data and
- * resume are anonymized/deleted this long after the decision. HIRED
- * applications are employee records and are kept; applications still
- * in review are kept while the process is live.
- */
 export const REJECTED_APPLICATION_RETENTION_MS = 365 * 24 * 3600 * 1000;
-/**
- * Per-tick resume purge cap, matching the media/exports purge batch
- * size. Round 50C: this caps rows PURGED per tick (and is the scan
- * page size), not rows examined — see CAREERS_RESUME_PURGE_SCAN_CAP.
- */
 export const CAREERS_RESUME_PURGE_BATCH_SIZE = 500;
-/**
- * Round 50C poison-row fairness (the media round-49C pattern): max
- * candidates examined per tick across pages. The batch used to be
- * the whole scan window, so 500 permanently-failing oldest rows
- * (traversal publicId, S3 selected) filled every batch and starved
- * newer purgeable resumes forever. The sweep now keyset-pages
- * oldest-first (createdAt, id) past failed/skipped rows until
- * CAREERS_RESUME_PURGE_BATCH_SIZE rows are purged, the pool is
- * exhausted, this scan cap is reached, or the deadline hits.
- * Bound: rows are tiny (id/publicId/createdAt/deletedAt) and a
- * failing delete is a local fast-fail (traversal check, unwired-S3
- * 503) or deadline-bound on a sick filesystem, so 4 pages (2000
- * examined, up to 1500 poison rows skipped past while still purging
- * 500) is cheap; a storage-wide failure is bounded by this cap plus
- * the deadline, never an unbounded scan. Residual: more than ~1500
- * permanently-failing oldest rows still starve newer ones — those
- * rows need operator/storage repair, not a wider scan every tick;
- * hitting the cap is logged (careers.resume_purge_scan_cap).
- */
 export const CAREERS_RESUME_PURGE_SCAN_CAP = 2000;
-/**
- * Stop starting new rows after this long (checked between rows, at
- * least one row always starts — the media purge pattern). Local rm
- * is fast, so the batch cap normally binds first; the budget bounds
- * a sick filesystem well inside the 5m job timeout.
- */
 export const CAREERS_RESUME_PURGE_BUDGET_MS = 60_000;
 
 export interface CareersResumePurgeSummary {
@@ -107,10 +71,6 @@ export interface CareersResumePurgeSummary {
   /** Became referenced between selection and its turn; left alone. */
   skippedReferenced: number;
   deadlineHit: boolean;
-  /**
-   * Stopped at the purge or scan cap with backlog possibly
-   * remaining for later ticks.
-   */
   capped: boolean;
 }
 
@@ -225,9 +185,6 @@ export class CareersService implements OnModuleInit {
     @Optional() private readonly jobs?: JobsService,
   ) {}
 
-  // Round 37C: re-init guard. Jobs register by name (overwrite),
-  // but outbox handlers are fresh closures each init and dedupe
-  // only by identity — a second init double-delivered every event.
   private jobsInitialized = false;
 
   onModuleInit(): void {
@@ -235,9 +192,6 @@ export class CareersService implements OnModuleInit {
     this.jobsInitialized = true;
     this.jobs?.register('careers.purge-expired-resumes', async (now) => {
       const summary = await this.purgeExpiredResumes(now);
-      // Round 50C: log the full summary whenever the sweep examined
-      // anything (media purge precedent) — a tick where every delete
-      // failed, or the scan cap bound, was previously silent.
       if (summary.scanned > 0 || summary.anonymizedApplications > 0) {
         this.logger.log({
           event: 'careers.purge_expired_resumes',
@@ -247,26 +201,6 @@ export class CareersService implements OnModuleInit {
     });
   }
 
-  /**
-   * Resume retention purge (round 13). Previously nothing ever deleted
-   * a resume file: unclaimed uploads (promised 24h expiry) and rejected
-   * applicants' PDFs stayed on disk forever, and anonymize only nulled
-   * the application pointer. Now, per tick:
-   * 1. REJECTED applications past the retention window are anonymized
-   *    (identity/experience/cover/resume pointer scrubbed);
-   * 2. private resume assets that are marked deleted (anonymize, any
-   *    age), unclaimed past 24h and unreferenced, or left unreferenced
-   *    by step 1 have their file deleted from storage and their asset
-   *    row removed — file first, row hard-deleted only on success, so
-   *    a failed file delete keeps the row + pointer for the next tick.
-   *    A referenced, in-retention resume is never touched.
-   * Round 50C: step 2 keyset-pages oldest-first past failed/skipped
-   * rows so poison rows cannot starve newer purgeable ones, bounded
-   * by purge cap, scan cap and deadline (see
-   * CAREERS_RESUME_PURGE_SCAN_CAP). The returned summary counts only
-   * step-2 asset rows in `scanned`/`capped`; step 1 keeps its own
-   * 500-row batch and is reported as `anonymizedApplications`.
-   */
   async purgeExpiredResumes(
     now = new Date(),
     budgetMs = CAREERS_RESUME_PURGE_BUDGET_MS,
@@ -286,9 +220,6 @@ export class CareersService implements OnModuleInit {
     let anonymizedApplications = 0;
     if (rejected.length > 0) {
       const scrubbed = await this.prisma.jobApplication.updateMany({
-        // Round-18C: re-assert REJECTED + retention age in the write —
-        // an application revived (REJECTED -> REVIEWING) between the
-        // find and this update was anonymized while live.
         where: {
           id: { in: rejected.map((a) => a.id) },
           status: 'REJECTED',
@@ -317,12 +248,6 @@ export class CareersService implements OnModuleInit {
     const orphanCutoff = new Date(now.getTime() - RESUME_ORPHAN_TTL_MS);
     const startedAtMs = Date.now();
     let started = 0;
-    // Round 50C: keyset-page past failed/skipped rows until the
-    // purge cap fills, the pool is exhausted, the scan cap is
-    // reached, or the deadline hits (see
-    // CAREERS_RESUME_PURGE_SCAN_CAP). Keyset on (createdAt, id),
-    // not a Prisma cursor: the cursor row itself is hard-deleted
-    // by this sweep.
     let after: { createdAt: Date; id: string } | undefined;
     while (
       summary.purgedAssets < CAREERS_RESUME_PURGE_BATCH_SIZE &&
@@ -333,13 +258,6 @@ export class CareersService implements OnModuleInit {
         CAREERS_RESUME_PURGE_BATCH_SIZE,
         CAREERS_RESUME_PURGE_SCAN_CAP - summary.scanned,
       );
-      // Round 37C: exclude still-referenced resumes IN the query.
-      // The old unordered take:500 included every referenced resume
-      // older than 24h; once 500 existed they filled the window on
-      // every tick (each `continue`d in the loop) and orphan/deleted
-      // assets behind them were never purged. NOT EXISTS keeps the
-      // batch to genuinely purgeable rows, oldest first. The loop
-      // still rechecks reference as a race guard.
       const keyset = after
         ? Prisma.sql`AND (a."createdAt" > ${after.createdAt}
             OR (a."createdAt" = ${after.createdAt} AND a."id" > ${after.id}))`
@@ -502,9 +420,6 @@ export class CareersService implements OnModuleInit {
           id,
           url: `private://resume/${id}`,
           publicId: stored.key,
-          // Round 33C: same control/bidi stripping as media uploads —
-          // the raw applicant-supplied name reached the admin
-          // download's Content-Disposition (extension spoofing).
           fileName: safeDownloadFileName(file.originalname || 'resume.pdf'),
           mimeType: 'application/pdf',
           sizeBytes: stored.sizeBytes,
@@ -514,14 +429,6 @@ export class CareersService implements OnModuleInit {
         },
       });
     } catch (err) {
-      // Round 48C: mirror media round 47B — the rollback delete was
-      // silent on failure, orphaning a private resume PDF (PII) with
-      // no pointer anywhere (the asset row create is what just
-      // failed, so the careers purge can never find it). Log the
-      // asset id + storage key — the key is already logged by
-      // StorageService.put on every store; never the file name or
-      // contents — so an operator can remove the orphan manually;
-      // the original error still throws.
       await this.storage.delete(stored.key).catch((deleteErr: unknown) => {
         this.logger.error({
           event: 'careers.resume_upload_rollback_delete_failed',
@@ -561,8 +468,6 @@ export class CareersService implements OnModuleInit {
   async publicRole(idOrSlug: string) {
     const role = await this.prisma.careerRole.findFirst({
       where: { deletedAt: null, isOpen: true, OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
-      // Same public projection as the list (round-18C: detail returned
-      // the full row incl. deletedAt/timestamps).
       select: {
         id: true, slug: true, title: true, department: true, type: true,
         payRangeLabel: true, locationLabel: true, description: true,
@@ -945,172 +850,3 @@ export class CareersService implements OnModuleInit {
     });
   }
 }
-
-export class AdminRoleQueryDto extends RoleQueryDto {
-  @ApiPropertyOptional()
-  @IsOptional() @IsString() @MaxLength(64) isOpen?: string;
-}
-
-@ApiTags('careers')
-@ApiErrorEnvelopeResponses()
-@Controller('public/careers')
-export class PublicCareersController {
-  constructor(private readonly service: CareersService) {}
-
-  @Public()
-  @ApiOkTypedEnvelopeResponse(PublicCareerRoleListResponseDto)
-  @Get()
-  @ApiOperation({ summary: 'Open roles with pay transparency' })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
-  @ApiQuery({ name: 'page', required: false, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, example: 20 })
-  @ApiQuery({ name: 'sort', required: false, example: 'postedAt:desc' })
-  @ApiQuery({ name: 'search', required: false, example: 'server' })
-  @ApiQuery({ name: 'department', required: false, example: 'KITCHEN' })
-  list(@Query(new ZodValidationPipe(roleQuerySchema)) q: RoleQueryDto) {
-    return this.service.publicRoles(q);
-  }
-
-  @Public()
-  @ApiOkTypedEnvelopeResponse(PublicCareerRoleDto)
-  @Get(':id')
-  @ApiOperation({ summary: 'Open role detail by id or slug' })
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  detail(@Param('id', new ZodValidationPipe(idParamSchema)) id: string) {
-    return this.service.publicRole(id);
-  }
-
-  @Public()
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @ApiCreatedTypedEnvelopeResponse(ResumeUploadResponseDto)
-  @Post('resume-upload')
-  @UseInterceptors(
-    FileInterceptor('file', {
-      // Bound every multipart dimension, not just file size (as media).
-      limits: {
-        fileSize: RESUME_MAX_BYTES, files: 1, fields: 10, parts: 12,
-        fieldSize: 4096,
-      },
-    }),
-  )
-  @ApiOperation({ summary: 'Upload a private PDF resume (returns asset id for apply)' })
-  uploadResume(@UploadedFileParam() file: ResumeFile | undefined) {
-    return this.service.uploadResume(file);
-  }
-
-  @Public()
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @Idempotent('careers.apply')
-  @ApiCreatedTypedEnvelopeResponse(ApplyResponseDto)
-  @Post('applications')
-  @ApiOperation({ summary: 'Apply for a role or join the talent list (application reference code)' })
-  apply(@Body(new ZodValidationPipe(applySchema)) dto: ApplyDto) {
-    return this.service.apply(dto);
-  }
-}
-
-@ApiTags('admin-careers')
-@ApiBearerAuth()
-@ApiErrorEnvelopeResponses()
-@Controller('admin/careers')
-export class AdminCareersController {
-  constructor(private readonly service: CareersService) {}
-
-  @ApiOkTypedEnvelopeResponse(AdminCareerRoleListResponseDto)
-  @Get('roles')
-  @ApiOperation({ summary: 'List roles incl. closed (admin)' })
-  @RequirePermissions('careers.read')
-  @ApiQuery({ name: 'page', required: false, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, example: 20 })
-  @ApiQuery({ name: 'sort', required: false, example: 'postedAt:desc' })
-  @ApiQuery({ name: 'search', required: false, example: 'server' })
-  @ApiQuery({ name: 'department', required: false, example: 'KITCHEN' })
-  @ApiQuery({ name: 'isOpen', required: false, example: 'true' })
-  roles(@Query(new ZodValidationPipe(adminRoleQuerySchema)) q: AdminRoleQueryDto) {
-    return this.service.adminRoles(q);
-  }
-
-  @ApiCreatedTypedEnvelopeResponse(CareerRoleResponseDto)
-  @Post('roles')
-  @ApiOperation({ summary: 'Create a career role' })
-  @RequirePermissions('careers.manage')
-  createRole(@CurrentUser() user: AuthenticatedUser, @Body(new ZodValidationPipe(upsertRoleSchema)) dto: UpsertRoleDto) {
-    return this.service.adminCreateRole(dto, user.id);
-  }
-
-  @ApiOkTypedEnvelopeResponse(CareerRoleResponseDto)
-  @Patch('roles/:id')
-  @ApiOperation({ summary: 'Update a career role' })
-  @RequirePermissions('careers.manage')
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  updateRole(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ZodValidationPipe(idParamSchema)) id: string,
-    @Body(new ZodValidationPipe(updateRoleSchema)) dto: UpdateRoleDto,
-  ) {
-    return this.service.adminUpdateRole(id, dto, user.id);
-  }
-
-  @ApiOkTypedEnvelopeResponse(DeleteCareerRoleResponseDto)
-  @Delete('roles/:id')
-  @ApiOperation({ summary: 'Delete a career role' })
-  @RequirePermissions('careers.manage')
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  deleteRole(@CurrentUser() user: AuthenticatedUser, @Param('id', new ZodValidationPipe(idParamSchema)) id: string) {
-    return this.service.adminDeleteRole(id, user.id);
-  }
-
-  @ApiOkTypedEnvelopeResponse(AdminApplicationListResponseDto)
-  @Get('applications')
-  @ApiOperation({ summary: 'List job applications (admin)' })
-  @RequirePermissions('applications.read')
-  @ApiQuery({ name: 'page', required: false, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, example: 20 })
-  @ApiQuery({ name: 'search', required: false, example: 'ava' })
-  @ApiQuery({ name: 'status', required: false, example: 'NEW' })
-  @ApiQuery({ name: 'roleId', required: false, example: 'clx1a2b3c0000abcd1234efgh' })
-  applications(@Query(new ZodValidationPipe(applicationQuerySchema)) q: ApplicationQueryDto) {
-    return this.service.adminApplications(q);
-  }
-
-  @ApiOkTypedEnvelopeResponse(AdminApplicationDetailResponseDto)
-  @Get('applications/:id')
-  @ApiOperation({ summary: 'Job application detail (admin)' })
-  @RequirePermissions('applications.read')
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  application(@Param('id', new ZodValidationPipe(idParamSchema)) id: string) {
-    return this.service.adminApplication(id);
-  }
-
-  @ApiFileDownloadResponse()
-  @Get('applications/:id/resume')
-  @ApiOperation({ summary: 'Download an application resume PDF (private, no-store)' })
-  @RequirePermissions('applications.read')
-  @Header('Cache-Control', 'no-store')
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  resume(@Param('id', new ZodValidationPipe(idParamSchema)) id: string) {
-    return this.service.adminResumeFile(id);
-  }
-
-  @ApiOkTypedEnvelopeResponse(JobApplicationResponseDto)
-  @Patch('applications/:id')
-  @ApiOperation({ summary: 'Move an application to a new status' })
-  @RequirePermissions('applications.update')
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  updateApplication(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ZodValidationPipe(idParamSchema)) id: string,
-    @Body(new ZodValidationPipe(updateApplicationSchema)) dto: UpdateApplicationDto,
-  ) {
-    return this.service.adminUpdateApplication(id, dto.status, user.id);
-  }
-}
-
-@Module({
-  controllers: [PublicCareersController, AdminCareersController],
-  providers: [CareersService],
-  exports: [CareersService],
-})
-export class CareersModule {}

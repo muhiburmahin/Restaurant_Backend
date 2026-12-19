@@ -1,16 +1,5 @@
-/**
- * Dashboard validation — checks date-range, ROI and checklist requests. The
- * reports module reuses the date-range check from here.
- */
 import { z } from 'zod';
 import { strictObject } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring the dashboard DTOs (strict unknown-key
- * rejection; same bounds/messages as class-validator). Optional body
- * fields accept null/undefined like @IsOptional(); list queries re-add
- * the skip/take values services read from PaginationDto.
- */
 
 export const rangeQuerySchema = strictObject({
   range: z.string({ required_error: "range is required", invalid_type_error: "range must be a string" }).max(64, { message: "range must be at most 64 characters" }).optional(),

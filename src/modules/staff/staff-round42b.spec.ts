@@ -1,14 +1,3 @@
-/**
- * Round 42B: staff-invite outbox handler timeout alignment.
- *
- * A failed invite mail creates no flush/resend retry row — the
- * outbox event is the only durable retry — so unlike
- * notifications (41B) and gift cards (42B) the handler keeps
- * the full 3-attempt SMTP budget and instead registers an
- * explicit timeout covering that worst case. At the 30s
- * default the drainer abandoned invite sends mid-flight and
- * burned outbox attempts on redelivery alongside the original.
- */
 import {
   JOB_TIMEOUT_MS, TICK_BUDGET_MS,
 } from '../../common/jobs/jobs.service';
@@ -25,7 +14,6 @@ type Rec = Record<string, unknown>;
 
 function rig() {
   const prisma: Rec = {
-    // Round 55B: recipient derives from the aggregate User row.
     user: {
       findUnique: jest.fn(async () => ({
         email: 'host@example.com', firstName: 'Harriet', deletedAt: null,

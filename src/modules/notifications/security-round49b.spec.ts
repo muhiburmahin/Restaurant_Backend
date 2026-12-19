@@ -1,20 +1,3 @@
-/**
- * Round 49B: notification handler payload distrust.
- *
- * - reservation.* payloads no longer carry guest identity or the
- *   free-text cancel reason (creation-side strip in reservations);
- *   the generic handler re-derives recipient, name, code and
- *   {reason} from the DB reservation row at send time. An
- *   anonymized row (guestPhone scrubbed to '0000000', email null)
- *   resolves to no recipient — logged, never texted.
- * - payment.succeeded confirms seats / a booked enquiry
- *   (money-adjacent eligibility) but trusted the payload's
- *   eventBookingId/enquiryId outright. It now derives linkage and
- *   eligibility from the payment row (must exist, be an
- *   event-ticket/enquiry-deposit payment, and still be captured);
- *   payload ids/amount/purpose are ignored, and a missing
- *   paymentId throws so the event dead-letters visibly.
- */
 import { NotificationsOutboxService } from './notifications-outbox.service';
 
 type Rec = Record<string, unknown>;

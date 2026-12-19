@@ -1,23 +1,5 @@
 import type { SiteTheme, ThemePresetKey } from './theme.validation';
 
-/**
- * Round-8 theme presets — one-click full colour sets an admin can apply
- * from Settings, plus the Ember & Oak default.
- *
- * Field roles (how the design uses them):
- *  - primary:    dark brand surfaces (header, footer, primary buttons)
- *  - secondary:  the metallic/brand accent (gold rules, prices, icons)
- *  - accent:     supporting highlight (hover states, badges, links)
- *  - background: page background
- *  - surface:    cards / panels sitting on the background
- *  - text:       body copy on background/surface
- *  - mutedText:  secondary copy on background/surface
- *
- * Every preset keeps dark text on a light background/surface and a dark
- * primary (cream/white copy sits on it in the design), so swapping
- * presets never breaks contrast in the existing layout.
- */
-
 export interface ThemePreset {
   key: ThemePresetKey;
   name: string;

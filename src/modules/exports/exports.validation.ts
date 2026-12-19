@@ -1,16 +1,5 @@
-/**
- * Exports validation — checks which export an admin asked for and the list
- * filters.
- */
 import { z } from 'zod';
 import { enumSchema, listQuerySchema, strictObject } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring the exports DTOs (strict unknown-key
- * rejection; same bounds/messages as class-validator). Optional body
- * fields accept null/undefined like @IsOptional(); list queries re-add
- * the skip/take values services read from PaginationDto.
- */
 
 export const createExportSchema = strictObject({
   type: enumSchema(["orders", "reservations", "customers", "gift-cards", "payments", "enquiries", "reviews"] as const, "type must be one of orders, reservations, customers, gift-cards, payments, enquiries, reviews"),

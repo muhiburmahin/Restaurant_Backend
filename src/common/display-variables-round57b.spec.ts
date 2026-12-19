@@ -1,25 +1,3 @@
-/**
- * Round 57B: remaining payload display-variable audit.
- *
- * Default templates render none of these, but an admin template
- * may render any variable, so a poisoned payload must not
- * overstate money returned/restored or misstate promised terms:
- * - additionalDepositDueCents derives (required - credit);
- * - depositRefundCents/depositForfeitCents are event-time
- *   deltas capped at captured-minus-forfeits / the forfeit
- *   ledger;
- * - giftCardRestoredCents/pointsRestored are capped at their
- *   restore ledgers (and the order row's applied/redeemed);
- * - freeCancelHours/holdMinutes/noShowFeeCents are promise-time
- *   policy snapshots bounded to their creation clamps
- *   (holdMinutes also capped by the entry row's hold window);
- * - sweep: noShowFeeCents/totalRefundedCents were unguarded,
- *   tableLabel/areaName/areaSlug/timezone/promisedAt/type/
- *   paymentStatus/eventId/areaId now derive from rows,
- *   fullyRefunded derives from the refund ledger, linkage ids
- *   render only as the aggregate id, transition/actor snapshots
- *   are enum/boolean guarded, provenance never renders.
- */
 import { NotificationsOutboxService } from '../modules/notifications/notifications-outbox.service';
 
 type Rec = Record<string, unknown>;

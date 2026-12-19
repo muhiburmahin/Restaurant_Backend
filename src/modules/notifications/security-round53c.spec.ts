@@ -1,38 +1,3 @@
-/**
- * Round 53C: remaining pure-notification PII creation sites.
- *
- * Creation payloads for event.booking.*, enquiry.*, careers.*,
- * review.recovery_contact, waitlist.*, contact.message.received,
- * newsletter.* and staff.invited no longer snapshot identity
- * (code/email/phone/name/topic/IP/user-agent). They carry ids,
- * numbers, enums and — only where the value is not DB-derivable —
- * a secret link/token:
- *  - newsletter confirmUrl/unsubscribeUrl: HMAC-signed over
- *    email+purpose+expiry with the config secret, minted at
- *    creation; nothing token-shaped is stored on the subscriber
- *    row, and re-minting at drain would move the expiry window.
- *    Residual: the URL in the stored payload (and the rendered
- *    NotificationLog body) embeds base64url(email) until outbox
- *    retention/anonymize scrub removes the row.
- *  - staff invite token: Invitation stores only the token hash;
- *    the payload is the sole plaintext copy until
- *    stripInviteToken runs after delivery/skip (staff spec).
- *
- * The generic handler DB-derives recipient/name/code from the
- * aggregate row (EventBooking/Enquiry/JobApplication/WaitlistEntry/
- * ContactMessage/NewsletterSubscriber already resolved; Review
- * added here with a drain-time consent re-check). An anonymized
- * row therefore sends nothing guest-facing: placeholder phones
- * read as no recipient, placeholder emails are skipped by
- * delivery (isPlaceholderRecipient), waitlist consent reads
- * false, review consent reads false. The contact staff alert is
- * the one internal exception (name renders 'Deleted Customer').
- *
- * Known residual outside this round's edit scope: the corporate
- * gift enquiry in gift-cards still enqueues enquiry.received with
- * {code, email, name}; the handler derivation here already covers
- * its stripped form whenever that site is swept.
- */
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { NotificationsOutboxService } from './notifications-outbox.service';
@@ -137,8 +102,6 @@ function rig(rows: Record<string, Rec | null>) {
   };
   const service = new NotificationsOutboxService(
     prisma as never, delivery as never,
-    // Round 56B: configured link base; absolute newsletter
-    // links render only on this origin.
     () => 'https://example.com',
   );
   const sent = (templateKey: string): Rec => {

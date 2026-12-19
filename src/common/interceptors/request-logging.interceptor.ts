@@ -15,14 +15,6 @@ import {
 } from '../observability/observability';
 import { safePath } from '../logging/json-logger';
 
-/**
- * One structured line per request: method, path, status, duration, id.
- * No bodies, no query strings, guest codes in the path masked
- * (safePath). Logged on finish OR close (client abort), exactly once;
- * the metric increment is exactly-once across this interceptor and the
- * exception filter (markHttpCounted) — guard rejections and 404s never
- * reach an interceptor, handler errors reach both.
- */
 @Injectable()
 export class RequestLoggingInterceptor implements NestInterceptor {
   private readonly logger = new Logger('HTTP');

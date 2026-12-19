@@ -8,12 +8,6 @@ import {
 } from './enquiries.controller';
 import { EnquiriesService } from './enquiries.service';
 
-/**
- * Round-3 finding 4: admin catalogue CRUD for suites / set menus /
- * catering packages / enquiry add-ons. Prisma is mocked; the
- * transaction mock runs the callback against the same mock so audit
- * writes are observable.
- */
 function makePrisma() {
   const delegate = () => ({
     findMany: jest.fn(), findFirst: jest.fn(), findUnique: jest.fn(),

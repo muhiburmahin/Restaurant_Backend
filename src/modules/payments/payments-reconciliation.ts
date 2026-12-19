@@ -6,101 +6,6 @@ import {
   STRIPE_CALL_WORST_CASE_MS,
 } from './payments-shared';
 
-/**
- * Round 39B — stale payment / PENDING-refund reconciliation.
- *
- * Before this job, money state moved only on a webhook, a guest
- * confirm-status poll, or a guest/admin retry. A lost webhook (endpoint
- * down past Stripe's retry window, secret rotated, event acked by a
- * misconfigured endpoint) stranded rows forever:
- *   - Payment PENDING/UNPAID whose intent actually succeeded (guest
- *     paid, order never marked paid — then the unpaid-order sweep
- *     cancels it) or was canceled;
- *   - Refund PENDING whose provider refund succeeded/failed (balance
- *     stays reserved in refund() forever, gift cards never clawed).
- *
- * This job is the bounded backstop. It re-reads the provider object
- * server-side (the same trust level as confirmStatus's retrieve) and
- * transitions ONLY through the existing CAS/idempotent paths:
- * applySucceeded / applyFailed (status CAS + purpose side effects),
- * finalizePendingRefund / failPendingRefund (refund CAS + monotonic
- * totals + outbox). It never creates a payment, never captures, and
- * issues a refund in exactly one replay case (below). A concurrent
- * webhook winning the CAS is a counted no-op, never a double-apply.
- *
- * Stub mode: STUB_DEMO rows are excluded by the selection predicate —
- * there is no provider to re-check and the job must never fabricate a
- * settlement (demo confirmation stays the explicit confirmStatus
- * path). STRIPE rows while Stripe is unconfigured (keys removed /
- * not yet set by the owner) are skipped with an hourly log warning:
- * alerting per row would flood staff for a configuration problem,
- * and guessing a state would move real money on no evidence.
- *
- * Thresholds, from existing timeouts/TTLs:
- *   - STALE 15m: webhooks normally land in seconds and a crashed
- *     webhook claim is reclaimable after WEBHOOK_CLAIM_STALE_MS (5m);
- *     15m is 3x that, equals the reservation hold / failed-order TTL,
- *     and lands before the 30m unpaid-order expiry so a lost-webhook
- *     capture can still settle the order instead of auto-refunding.
- *     Younger rows are never touched (guest may be mid-3DS).
- *   - Rotation: a checked-but-unresolved row is touched (updatedAt +
- *     providerMeta.reconcile stamp, CAS on the snapshot updatedAt) so
- *     it is re-checked at most every stale window and a backlog of
- *     abandoned checkouts cannot starve newer rows behind the batch
- *     cap. Gateway errors are NOT touched: the row retries next tick.
- *   - Payment selection window 30d by createdAt: requires_* intents
- *     are normally abandoned checkouts and are re-polled, never
- *     failed or alerted (the guest may still pay; webhook /
- *     confirmStatus settle it whenever they do). Past 30d the job
- *     stops polling them; the rows remain settleable by webhook.
- *   - Alert ages: missing providerRef / unreplayable refund 24h,
- *     provider-processing intent / provider-pending refund 7d
- *     (async payment methods and bank refunds legitimately take
- *     days). Alerts are audit + payment.alert outbox (staff email),
- *     throttled to one per action+entity per 24h via the audit log
- *     itself, so a permanently stuck row mails daily, not per tick.
- *   - Refund replay window 12h: a PENDING refund with no providerRef
- *     died in the ambiguous create window (round 12). Re-issuing
- *     refunds.create with the ORIGINAL idempotency key returns the
- *     original refund instead of a second one — but only while
- *     Stripe still honours the key (24h retention; 12h leaves margin
- *     for clock skew / job downtime) and only when the key is
- *     reconstructable: unkeyed refunds used `refund:<refundId>`.
- *     Keyed refunds may have used a per-retry key
- *     (`<scopedKey>:retry:<priorUpdatedAt>`, round 18) that cannot be
- *     reconstructed from the row, so replaying them under the scoped
- *     key could issue a SECOND refund — they are alert-only and
- *     resolve via the charge.refunded webhook or manual dashboard
- *     reconciliation. Persisting the provider idempotency key on the
- *     Refund row (schema change) would close that gap.
- *
- * Bounds (round 38B pattern): per-tick batch caps per lane, a shared
- * deadline after which no new item starts, per-item isolation (one
- * poison row / gateway error never blocks the batch). The jobs
- * framework additionally caps the job at its 5m timeout and refuses
- * overlapping invocations; the tick advisory lock excludes other
- * instances. Round 43B: the internal budget is derived so the
- * deadline overshoot (one in-flight item: a single Stripe call —
- * retrieve or replay-create — plus its DB finalize/alert) still
- * finishes inside that 5m job timeout instead of being abandoned
- * mid-call by it; see RECONCILE_BUDGET_MS. Residual: the framework
- * clamps a stage to the tick's remaining budget but does not thread
- * that remainder into the job, so a pass starting late in a tick
- * can still be abandoned by the clamp and keep running past the
- * tick — the in-flight guard then skips the next tick's pass on
- * this instance, and every transition it can still make is a
- * CAS/idempotency-key replay, so a concurrent pass on another
- * instance cannot double-apply. Index note (round 55C
- * correction): BOTH lanes select/order by updatedAt, so Refund
- * (status, createdAt) does not serve the refund lane's stale
- * predicate or sort either; Payment has (purpose, status) and
- * (createdAt) but no (status, updatedAt). Both lanes scan their
- * PENDING subset (batch-capped 25+25, acceptable at
- * single-restaurant volume). Migration 0008 (owner decision):
- * Payment (status, updatedAt) — provider is near-constant, so
- * it need not lead — and Refund (status, updatedAt).
- */
-
 export const RECONCILE_STALE_MS = 15 * 60_000;
 export const RECONCILE_PAYMENT_WINDOW_MS = 30 * 24 * 60 * 60_000;
 export const RECONCILE_ALERT_AGE_MS = 24 * 60 * 60_000;
@@ -111,18 +16,6 @@ export const RECONCILE_PAYMENT_BATCH_CAP = 25;
 export const RECONCILE_REFUND_BATCH_CAP = 25;
 /** Selection queries + one item's DB finalize/alert/touch writes. */
 const RECONCILE_DB_MARGIN_MS = 30_000;
-/**
- * Internal budget (round 43B): no new item starts past this, and
- * the one item that started just before it costs at most one
- * Stripe call (STRIPE_CALL_WORST_CASE_MS) + DB margin, so the
- * whole pass ends inside the jobs framework's per-job timeout
- * (JOB_TIMEOUT_MS) rather than being abandoned mid-call at it.
- * The old flat 4m budget overshot that by ~30s at the provider
- * worst case (240s + 61s + DB > 300s). Batch caps (25+25) are
- * unchanged: at the provider worst case the deadline, not the
- * cap, is what ends the pass, and untouched rows keep their
- * stale updatedAt so the next tick takes them first.
- */
 export const RECONCILE_BUDGET_MS =
   JOB_TIMEOUT_MS - STRIPE_CALL_WORST_CASE_MS - RECONCILE_DB_MARGIN_MS;
 const UNCONFIGURED_WARN_INTERVAL_MS = 60 * 60_000;
@@ -153,25 +46,8 @@ function lane(): ReconcileLaneSummary {
 type RefundWithPayment = Refund & { payment: Payment };
 
 export class PaymentsReconciliation extends PaymentsCollaborator {
-  /**
-   * Instance-clock epoch of the last unconfigured warning
-   * (round 52C). This is an in-memory duration throttle, so it is
-   * read/written on Date.now() only — like the jobs service's warn
-   * throttles. It previously stored the injected `now`, mixing
-   * domains across calls: a direct (instance-clock) pass followed
-   * by anchored passes lagging the instance suppressed the warning
-   * for the lag plus an hour, and an anchored stamp followed by a
-   * direct pass re-warned immediately.
-   */
   private lastUnconfiguredWarnAtMs = 0;
 
-  /**
-   * One reconciliation pass. Registered as the
-   * 'payments.reconcile-stale' job; also callable directly (tests,
-   * manual run). `now`/`deadlineMs` are injectable for tests;
-   * `deadlineMs` is in `now`'s clock domain (default: now + budget),
-   * never a raw instance epoch paired with an anchored now.
-   */
   async reconcile(
     now = new Date(),
     deadlineMs = now.getTime() + RECONCILE_BUDGET_MS,

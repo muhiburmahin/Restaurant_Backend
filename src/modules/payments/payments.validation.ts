@@ -1,22 +1,8 @@
-/**
- * Payments validation — checks refund requests and payment/refund list
- * filters before they reach the service.
- */
 import { z } from 'zod';
 import {
   formatBoundValue,
   formatCharBound,
 } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring payments.dto.ts. Every object is
- * .strict(): unknown keys are rejected with a field-level envelope
- * error (see ZodValidationPipe). List queries re-add the skip/take
- * getters the service reads from PaginationDto.
- *
- * The Stripe webhook route deliberately has NO schema here: its raw
- * body must reach signature verification byte-for-byte, unparsed.
- */
 
 const str = (field: string, max: number, min = 0) =>
   z

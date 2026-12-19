@@ -1,8 +1,3 @@
-/**
- * Round 30C mutation survivor (events): seatsLeft off-by-one would
- * oversell one paid seat. Pin the exact boundary in the events
- * module itself (previously only asserted from reports/audit specs).
- */
 import { seatsLeft } from './events-helpers';
 
 describe('round30c seatsLeft boundary', () => {

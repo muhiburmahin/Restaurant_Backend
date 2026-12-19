@@ -1,7 +1,3 @@
-/**
- * Events capacity service — counts booked seats, frees expired holds and
- * promotes waitlisted guests when seats open.
- */
 import type { Logger } from '@nestjs/common';
 import type { Event, EventBooking, Prisma } from '@prisma/client';
 import { restaurantName } from '../../config/brand';
@@ -15,12 +11,6 @@ type PresentableEvent = Event & {
   tiers: Array<{ id: string; capacity: number | null }>;
 };
 
-/**
- * Seat accounting for events: booked quantity, waitlist promotion,
- * promoted-guest notification, stale payment-hold expiry and the
- * seats-left presentation. Composed by EventsService (the facade);
- * not a Nest provider, so module wiring is unchanged.
- */
 export class EventsCapacityService {
   constructor(
     private readonly prisma: PrismaService,
@@ -36,29 +26,11 @@ export class EventsCapacityService {
     return agg._sum?.quantity ?? 0;
   }
 
-  /**
-   * Tier-aware waitlist promotion inside a transaction holding the event
-   * row lock. Promoted paid bookings become PENDING_PAYMENT with a fresh
-   * hold deadline; the caller creates payment intents after commit.
-   */
   async promoteWaitlist(
     tx: Prisma.TransactionClient,
     event: Event & { tiers: Array<{ id: string; capacity: number | null }> },
-    // Round 52C: decision clock of the caller. The expire-holds job
-    // passes its advancing DB-anchored now so the startsAt check,
-    // the booked-seats predicate and the fresh hold deadline all
-    // agree with the anchored expiry that freed the seats (the old
-    // nested new Date() reads let a skewed instance suppress
-    // promotion, count DB-expired holds as booked — or, ahead of
-    // the DB, count live holds as free and over-promote — and
-    // stamp holdExpiresAt in the wrong domain for the next tick).
-    // Request-path callers keep the instance-clock default.
     now = new Date(),
   ): Promise<EventBooking[]> {
-    // Never promote into an event that is not open for booking: a
-    // cancel/expire landing after the event was cancelled (or
-    // unpublished) previously confirmed/charged waitlisted guests
-    // for an event that will not happen.
     if (event.status !== 'PUBLISHED' && event.status !== 'SOLD_OUT') return [];
     if (event.startsAt <= now) return [];
     const promoted: EventBooking[] = [];
@@ -67,10 +39,6 @@ export class EventsCapacityService {
       orderBy: [{ waitlistPosition: 'asc' }, { createdAt: 'asc' }],
     });
     if (waiting.length === 0) return [];
-    // Round-31C: one groupBy for the event + tier booked totals, then
-    // running totals in memory. The caller holds the event row lock,
-    // so the only booked-seat changes during this loop are the
-    // promotions below (previously 1-2 aggregates per candidate).
     const totals = await this.bookedTotals(tx, [event.id], now);
     let eventBooked = totals.event.get(event.id) ?? 0;
     const tierBooked = new Map(totals.tier);

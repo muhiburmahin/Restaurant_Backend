@@ -80,7 +80,7 @@ export class GiftCardsAdminCommands {
       include: {
         design: true,
         transactions: { orderBy: { createdAt: 'desc' }, take: 100 },
-        deliveries: { orderBy: { createdAt: 'desc' }, take: 100 }, // round-31C: cap like siblings
+        deliveries: { orderBy: { createdAt: 'desc' }, take: 100 }, 
         redemptions: { orderBy: { redeemedAt: 'desc' }, take: 100 },
       },
     });
@@ -104,19 +104,6 @@ export class GiftCardsAdminCommands {
   }
 
   // ------------------------------------------------- admin issuance
-  /**
-   * Round 18 idempotency for admin issuance, service-level on the
-   * existing IdempotencyRecord table (no schema change). The generic
-   * @Idempotent interceptor cannot be used here: it persists the full
-   * response body (the one-time redemption secret must never be
-   * stored — cards keep only its hash) and deletes its record on
-   * error, so a partial batch retry re-issued everything. Here the
-   * stored replay body never contains secrets, completion is written
-   * inside the issuance transaction, and the claim is released only
-   * when issuance rolled back (nothing was issued, retry is safe).
-   * Without a key, issuance is still atomic (all-or-none); the key
-   * additionally dedupes retry-after-success / double-submit.
-   */
   private normalizeIdempotencyKey(key?: string): string | null {
     if (!key || key.trim() === '') return null;
     const trimmed = key.trim();

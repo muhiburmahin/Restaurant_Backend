@@ -2,13 +2,6 @@ import type { Prisma } from '@prisma/client';
 import { zonedParts } from '../restaurant-config/shared';
 import { evaluateMenuAvailability } from './menu-availability';
 
-/**
- * Public-menu projection (round-3 perf): only the columns publicItem()
- * actually emits, instead of the full MenuItem row (costPriceCents,
- * version, timestamps, ...) plus full link rows. Relation payloads that
- * are returned verbatim (variants, options, schedules) keep all fields,
- * so the public JSON shape is unchanged.
- */
 export const publicItemSelect = {
   id: true, slug: true, name: true, description: true, ingredients: true,
   priceCents: true, imageUrl: true, imageAlt: true, imageCredit: true,

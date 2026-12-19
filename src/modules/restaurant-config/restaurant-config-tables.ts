@@ -16,10 +16,6 @@ import type {
 } from './dto';
 import { RestaurantConfigCollaborator, bad } from './restaurant-config-shared';
 
-/**
- * Dining areas, tables, table combinations and the availability data
- * payload. Moved verbatim from RestaurantConfigService (round-10 split).
- */
 export class RestaurantConfigTables extends RestaurantConfigCollaborator {
   // ------------------------------------------------------------- areas/tables
   async listDiningAreas(query: LocationScopedQueryDto) {

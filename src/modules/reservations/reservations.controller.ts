@@ -98,8 +98,6 @@ export class ReservationsController {
     summary:
       'Book a table as a guest (name + phone required, email optional); send a Bearer token to link the booking to your account. Deposit bookings return a payment intent and hold the table while paying.',
   })
-  // Round 21A: optional in code (guest booking); exact name match
-  // merges with the @Headers('authorization') parameter declaration.
   @ApiHeader({
     name: 'authorization', required: false,
     example: 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example.signature',
@@ -122,17 +120,11 @@ export class ReservationsController {
     summary:
       'Look up a reservation by code + booking phone (send phone in x-reservation-phone header; query phone is deprecated)',
   })
-  // Round 22C: optional in code (deprecated ?phone= fallback), but
-  // @Headers alone made Swagger declare it required. Exact name
-  // match merges into the parameter declaration (round 21A pattern).
   @ApiHeader({
     name: 'x-reservation-phone', required: false,
     description: 'Booking phone for the lookup (7-15 digits, optional leading + and spaces/parentheses/hyphens; a malformed value is a 400). Preferred over the deprecated ?phone= query parameter: supply one of the two, header wins when both are sent.',
     schema: { type: 'string', maxLength: 25, example: '+1 (212) 555-0100' },
   })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiParam({ name: 'code', example: 'EO-RES-1001-X7K2' })
   getByCode(
     @Param('code', new ZodValidationPipe(reservationCodeParamSchema)) code: string,
@@ -230,9 +222,6 @@ export class ReservationsController {
     @Body(new ZodValidationPipe(adminCreateReservationSchema)) dto: AdminCreateReservationDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    // Round 13: waiving the deposit is a manager money decision
-    // (reservations.override), not part of reservations.create — HOST
-    // holds create but must not waive deposits.
     if (
       dto.waiveDeposit === true &&
       !user?.permissions?.includes('reservations.override')
@@ -272,12 +261,6 @@ export class ReservationsController {
     @Body(new ZodValidationPipe(reservationStatusSchema)) dto: ReservationStatusDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    // Round 13: embedded privileged actions inside the status write.
-    // CANCELLED runs the deposit-refund cancel path and must require
-    // reservations.cancel (previously no route required it at all);
-    // waiveDeposit / waiveDepositForfeit / managerOverride are manager
-    // money/policy decisions and require reservations.override. HOST
-    // holds reservations.update + cancel but not override.
     const granted = user?.permissions ?? [];
     if (dto.status === 'CANCELLED' && !granted.includes('reservations.cancel')) {
       throw AppError.forbidden(

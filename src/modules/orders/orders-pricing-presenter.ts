@@ -69,12 +69,6 @@ export class OrdersPricingPresenter {
     private readonly config: ConfigService<Env, true>,
   ) {}
 
-  /**
-   * Authenticated user id from the Bearer token on a public route.
-   * Mirrors AuthGuard's account checks (pwdAt stamp, suspension,
-   * deactivation, deletion) so a stale/suspended token cannot spend
-   * loyalty points on this @Public route; anything else is a guest.
-   */
   authUserId(
     authorization?: string,
     client: PrismaService | Prisma.TransactionClient = this.prisma,
@@ -155,9 +149,6 @@ export class OrdersPricingPresenter {
       taxRateMilliPercent: sanitizeConfigInt(
         tax?.rateMilliPercent ?? ordering.taxRateMilliPercent, 8875, 0, 30_000,
       ),
-      // Single sanitizer shared with the loyalty module, incl. the
-      // tier ladder completion earn must honour (round-10: it was
-      // hardcoded 1000/5000 in the lifecycle commands).
       loyalty: (() => {
         const cfg = sanitizeLoyaltyConfig(loyaltyCfg);
         return {

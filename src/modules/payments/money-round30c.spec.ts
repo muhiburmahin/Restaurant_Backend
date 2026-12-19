@@ -1,9 +1,3 @@
-/**
- * Round 30C mutation survivor (payments): a PENDING refund must
- * reserve balance. Dropping PENDING from the already-refunded sum
- * let a second refund pass the remaining-balance check while the
- * first was still in flight (double refund of the same cents).
- */
 import { PaymentsService } from './payments.service';
 
 type Rec = Record<string, unknown>;

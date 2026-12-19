@@ -1,11 +1,3 @@
-/**
- * Round 18A cross-cutting residuals:
- * 1. orders optional-auth lacked AuthGuard's INVITED check.
- * 3. Notification templates interpolated guest-controlled names
- *    verbatim (greeting/paragraph injection in bodies; an admin
- *    template putting {name} in the subject allowed CRLF header
- *    injection).
- */
 import { createHmac } from 'crypto';
 import { resolveOptionalAuthUserId } from '../orders/optional-auth';
 import { renderTemplate } from './notifications.types';

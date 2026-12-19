@@ -1,19 +1,9 @@
-/**
- * Granular RBAC catalogue — single source of truth in code.
- * The seed upserts these into Permission / Role / RolePermission rows;
- * guards check the database copy so owners can adjust roles later.
- * Keep packages/contracts in sync (it mirrors the key list for the web app).
- */
-
 export const PERMISSIONS = [
   // Reservations & waitlist
   'reservations.read',
   'reservations.create',
   'reservations.update',
   'reservations.cancel',
-  // Manager-only money/policy overrides embedded in reservation writes:
-  // waiveDeposit, waiveDepositForfeit, managerOverride (round 13 — these
-  // were self-asserted flags any reservations.update holder could set).
   'reservations.override',
   'waitlist.read',
   'waitlist.manage',
@@ -30,12 +20,6 @@ export const PERMISSIONS = [
   'gift_cards.read',
   'gift_cards.manage',
   'payments.read',
-  // Sole refund gate (POST /admin/payments/:id/refund) for every
-  // purpose — order, reservation deposit, event, gift card. Round
-  // 36C removed the catalogue-only 'orders.refund' key: no route
-  // checked it and its only holders (OWNER/ADMIN via ALL) already
-  // hold payments.refund, so a second gate would have been dead
-  // weight for seeded roles and wrong for non-order refunds.
   'payments.refund',
   // Loyalty
   'loyalty.read',

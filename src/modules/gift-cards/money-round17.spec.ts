@@ -1,14 +1,3 @@
-/**
- * Round 17D money adversarial regressions (gift cards):
- *  - purchase-refund clawback records only what it actually clawed:
- *    marking the full refund "applied" when the balance was already
- *    redeemed leaves restored balance spendable with no clawback left;
- *  - an untouched card in a multi-card clawback keeps ACTIVE status;
- *  - admin top-up back to face value restores ACTIVE, not
- *    PARTIALLY_REDEEMED;
- *  - the pending-order meta is passed to createIntent atomically
- *    instead of a post-create update a fast paid webhook can beat.
- */
 import { GiftCardsPurchaseCommands } from './gift-cards-purchase.commands';
 import { GiftCardsAdminCommands } from './gift-cards-admin.commands';
 

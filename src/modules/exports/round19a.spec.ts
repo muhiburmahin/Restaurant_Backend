@@ -1,26 +1,11 @@
 import { parseAuditRange, AuditLogsController } from '../audit-logs/audit-logs.module';
 import { redactAuditValue } from '../audit-logs/shared.util';
-import {
-  DashboardController, sanitizeCommissionRatePercent,
-} from '../dashboard/dashboard.service';
-import { ReportsController } from '../reports/reports.service';
+import { sanitizeCommissionRatePercent } from '../dashboard/dashboard.service';
+import { DashboardController } from '../dashboard/dashboard.controller';
+import { ReportsController } from '../reports/reports.controller';
 import { resolveRange } from '../reports/date-range';
-import { buildPdf, ExportsController, ExportsService } from './exports.service';
-
-/**
- * Round 19A: exports/dashboard/reports/audit-logs edge hunt.
- * - audit date filters must not silently roll invalid dates over or
- *   parse naive timestamps in the server timezone;
- * - audit redaction must cover signature/private-key/OTP-style keys and
- *   credential-shaped prose (round-18 webhook alerts carry `reason`);
- * - export list must re-check per-type permission like detail/download;
- * - invalid/oversized export filters are rejected before a job row (and
- *   its stored filters JSON) is created;
- * - PDF line truncation is disclosed, download filename is sanitised;
- * - private admin GETs are no-store; export creation is throttled;
- * - a corrupted commission-rate setting cannot produce NaN/huge money;
- * - the 9999-12-31 custom-range bound is a 400, not an Invalid Date.
- */
+import { buildPdf, ExportsService } from './exports.service';
+import { ExportsController } from './exports.controller';
 
 describe('round19a audit range parsing', () => {
   it('rejects invalid calendar datetimes instead of rolling over', () => {

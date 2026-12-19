@@ -1,8 +1,3 @@
-/**
- * Orders service — the front door for food orders: quote, place, track,
- * reorder, retry payment and cancel. The detailed steps live in the
- * orders-*.ts helper files.
- */
 import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { OrderStatus, Prisma } from '@prisma/client';
@@ -31,14 +26,6 @@ import {
 
 export { ORDER_STATUSES } from './orders-queries';
 
-/**
- * Ordering core. All money is computed server-side from live menu rows
- * (client-sent prices are never read), snapshotted onto the order, and
- * stacked promo -> gift card -> loyalty points (see pricing.ts).
- * Gift-card and loyalty balances are spent under SELECT ... FOR UPDATE
- * row locks inside the order transaction, with immutable ledger rows,
- * so parallel checkouts cannot double-spend a balance.
- */
 @Injectable()
 export class OrdersService implements OnModuleInit {
   private readonly logger = new Logger(OrdersService.name);
@@ -79,29 +66,14 @@ export class OrdersService implements OnModuleInit {
     );
   }
 
-  // Round 37C: re-init guard. Jobs register by name (overwrite),
-  // but outbox handlers are fresh closures each init and dedupe
-  // only by identity — a second init double-delivered every event.
   private jobsInitialized = false;
 
   onModuleInit(): void {
     if (this.jobsInitialized) return;
     this.jobsInitialized = true;
-    // Gift/points/promo are spent at order creation; unpaid card orders
-    // must not hold them forever. Sweep auto-cancels + restores (see
-    // expireUnpaidOrders / pricing.ts TTLs).
-    // Round 45B: order-cancel refund backstop handler. Explicit
-    // timeout derived from the Stripe call worst case (see
-    // order-refund.service) instead of the 30s default a single
-    // provider call already outlives; the slice loop additionally
-    // time-boxes and defers the remainder to a fresh event.
     this.outbox.registerHandler(
       ORDER_REFUND_EVENT,
       async (event) => {
-        // Round 54C: aggregate pins the refund to the order the
-        // cancel transaction enqueued for; a payload orderId
-        // naming another guest's cancelled order must not
-        // redirect it (creation sites set aggregateId = orderId).
         await this.lifecycle.processOrderRefund({
           ...(event.payload && typeof event.payload === 'object'
             ? (event.payload as Record<string, unknown>)
@@ -113,10 +85,6 @@ export class OrdersService implements OnModuleInit {
     );
     this.jobs?.register('orders.expire-unpaid', async (now) => {
       const { cancelled, deferred } = await this.expireUnpaidOrders(now);
-      // Round 45B backfill, same job path: enqueue-only bounded
-      // sweep for pre-event REFUND_FAILED/PENDING cancels (see
-      // order-refund.service). Isolated so a sweep failure never
-      // masks the expiry result; it retries next tick.
       try {
         const { enqueued } = await this.lifecycle.backfillOrderRefunds(now);
         if (enqueued) {

@@ -1,14 +1,3 @@
-/**
- * The one validation-error `details` shape for the whole API
- * (Round-3 audit finding 6):
- *
- *   details: Array<{ field: string; messages: string[] }>
- *
- * class-validator failures (via the global validation pipe), service
- * `validationError(message, field)` throws (details `{ field }`), and
- * legacy string[] message lists are all normalised to this shape by
- * AllExceptionsFilter, so a frontend highlights fields one way.
- */
 export interface ValidationFieldError {
   field: string;
   messages: string[];
@@ -31,10 +20,6 @@ function pushMessage(
   else out.push({ field, messages: [message] });
 }
 
-/**
- * Flatten class-validator errors (including nested DTO children) into
- * dotted field paths, e.g. `recipients.0.email`.
- */
 export function flattenClassValidatorErrors(
   errors: ClassValidatorErrorLike[],
   parentPath = '',

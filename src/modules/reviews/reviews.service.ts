@@ -1,55 +1,36 @@
-/**
- * Reviews service — guests read and write reviews; admins moderate, reply
- * and pin the best ones. Exception: this file also holds the DTOs,
- * controllers and module.
- */
-import {
-  Body, Controller, Get, Headers, HttpCode, HttpStatus, Injectable, Module,
-  Optional, Param, Patch, Post, Query, Req,
-} from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac } from 'crypto';
-import type { Request } from 'express';
-import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags, ApiProperty, ApiPropertyOptional, ApiParam, ApiQuery } from '@nestjs/swagger';
-import { ApiCreatedTypedEnvelopeResponse, ApiErrorEnvelopeResponses, ApiOkTypedEnvelopeResponse } from '../../common/decorators/api-envelope.decorator';
-import { AdminReviewDto, AdminReviewListResponseDto, CreateReviewResponseDto, MarkHelpfulResponseDto, PublicReviewListResponseDto, ReviewStatsResponseDto } from './reviews-response.dto';
-import { Throttle } from '@nestjs/throttler';
-import { IsArray, IsBoolean, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min, ArrayMaxSize } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import type { Prisma, Review, ReviewStatus } from '@prisma/client';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { RequirePermissions } from '../../common/decorators/permissions.decorator';
-import { Public } from '../../common/decorators/public.decorator';
 import { ListQueryDto, parseSort } from '../../common/dto/list-query.dto';
 import { paginate } from '../../common/dto/pagination.dto';
 import { AppError } from '../../common/errors/app-error';
-import type { AuthenticatedUser } from '../../common/utils/authenticated-user.util';
 import { PrismaService } from '../../database/prisma.service';
 import {
-  assertEnumFilter, enqueueOutbox, validationError, writeAudit,
+  assertEnumFilter,
+  enqueueOutbox,
+  validationError,
+  writeAudit,
 } from '../audit-logs/shared.util';
 import { phonesMatch } from '../reservations/reservation-engine';
 import { resolveOptionalAuthUserId } from '../orders/optional-auth';
 import type { Env } from '../../config/env.schema';
-import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
-import { idParamSchema } from '../../common/validation/zod-helpers';
-import {
-  createReviewSchema,
-  moderateSchema,
-  pinSchema,
-  recoverySchema,
-  replySchema,
-  reviewQuerySchema,
-} from './reviews.validation';
 
 export const MAX_PINNED_REVIEWS = 3;
 
-/**
- * Round-31C projections: list queries previously fetched the whole
- * Review row (including reservationCode, a booking-lookup credential,
- * and moderation/recovery internals) and stripped fields in memory.
- * Public = exactly publicShape's fields; admin = every field except
- * reservationCode (the previous adminShape contract).
- */
 const PUBLIC_REVIEW_SELECT = {
   id: true, authorName: true, rating: true, title: true, body: true,
   source: true, isVerified: true, dishTags: true, occasion: true,
@@ -70,10 +51,6 @@ type PublicReviewRow = Prisma.ReviewGetPayload<{ select: typeof PUBLIC_REVIEW_SE
 export const MODERATION_REASONS = ['SPAM', 'ABUSE', 'PRIVATE_DATA', 'DUPLICATE'] as const;
 export type ModerationReason = (typeof MODERATION_REASONS)[number];
 
-/**
- * Aggregate rating, weighted by distribution, one decimal.
- * Canonical check: 102×5 + 18×4 + 5×3 + 2×2 + 1×1 = 602 / 128 = 4.70 → 4.7.
- */
 export function aggregateRating(distribution: Record<number, number>): {
   total: number;
   average: number;
@@ -107,13 +84,6 @@ export function assertModerationReason(reason: string | undefined): ModerationRe
   return normalized as ModerationReason;
 }
 
-
-/**
- * Keyed hash of a guest voter's IP (raw IP is never stored). The key is
- * domain-separated from JWT_ACCESS_SECRET the same way the gift-card
- * HMAC key is derived (common/utils/security.util.ts), so the small IPv4 space
- * cannot be dictionary-reversed from the stored hash alone.
- */
 export function hashVoterIp(ip: string | undefined, secret: string | undefined): string {
   const key = createHmac('sha256', secret ?? '')
     .update('ember-oak:review-helpful-ip:v1')
@@ -123,11 +93,6 @@ export function hashVoterIp(ip: string | undefined, secret: string | undefined):
     .digest('hex');
 }
 
-/**
- * Dedupe identity for a helpful vote: a signed-in voter is deduped by
- * account (same account, any IP, votes once); a guest by IP hash
- * (same IP, once). Distinct accounts behind one NAT can each vote.
- */
 export function helpfulVoterKey(
   userId: string | null,
   ipHash: string,
@@ -334,12 +299,6 @@ export class ReviewsService {
         const alreadyClaimed = await tx.review.count({
           where: { reservationCode, isVerified: true, deletedAt: null },
         });
-        // Verified = proof of the visit, not possession of the code:
-        // either the reservation phone matches, or the signed-in
-        // account owns the reservation. Code alone (or a wrong phone)
-        // still posts as an ordinary unverified review and does not
-        // burn the one verified slot, and the response reveals
-        // nothing about whether the code itself was valid.
         const phoneProof = Boolean(
           reservation?.guestPhone
           && dto.reservationPhone
@@ -384,16 +343,6 @@ export class ReviewsService {
     };
   }
 
-
-  /**
-   * POST public/reviews/:id/helpful — one vote per voter, idempotent.
-   * Only PUBLISHED reviews can collect votes (anything else is a 404,
-   * so pending/hidden reviews are not enumerable through this route).
-   * A repeat vote returns 200 with alreadyVoted=true and the unchanged
-   * count. The vote row and the helpfulCount increment commit in one
-   * transaction under a per-(review, voter) advisory lock; the
-   * @@unique([reviewId, voterKey]) constraint is the race backstop.
-   */
   async markHelpful(
     id: string,
     opts: { authorization?: string; ipAddress?: string } = {},
@@ -457,8 +406,6 @@ export class ReviewsService {
   }
 
   async adminStats() {
-    // Round-31C: published count derives from statusGrouped below
-    // (was a fifth query recounting the same PUBLISHED rows).
     const [grouped, statusGrouped, replied, pinned] = await Promise.all([
       this.prisma.review.groupBy({
         by: ['rating'], where: { status: 'PUBLISHED', deletedAt: null },
@@ -533,10 +480,6 @@ export class ReviewsService {
   async moderate(id: string, dto: ModerateDto, actorId: string) {
     const review = await this.prisma.review.findFirst({ where: { id, deletedAt: null } });
     if (!review) throw AppError.notFound('Review');
-    // Round-18C: moderation had no transition table — a REJECTED (spam/
-    // abuse) review could be "approve"d straight back to public, and a
-    // HIDDEN review could bypass the unhide-reason requirement the
-    // same way. Same-state actions stay idempotent for UI retries.
     const MODERATION_FROM: Record<string, ReviewStatus[]> = {
       approve: ['PENDING', 'FLAGGED', 'PUBLISHED'],
       reject: ['PENDING', 'FLAGGED', 'PUBLISHED', 'HIDDEN', 'REJECTED'],
@@ -690,152 +633,3 @@ export class ReviewsService {
     return this.adminShape(updated);
   }
 }
-
-@ApiTags('reviews')
-@ApiErrorEnvelopeResponses()
-@Controller('public/reviews')
-export class PublicReviewsController {
-  constructor(private readonly service: ReviewsService) {}
-
-  @Public()
-  @ApiOkTypedEnvelopeResponse(PublicReviewListResponseDto)
-  @Get()
-  @ApiOperation({ summary: 'Published reviews + aggregate rating' })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
-  @ApiQuery({ name: 'page', required: false, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, example: 20 })
-  @ApiQuery({ name: 'status', required: false, example: 'PUBLISHED' })
-  @ApiQuery({ name: 'source', required: false, example: 'GOOGLE' })
-  @ApiQuery({ name: 'rating', required: false, example: '5' })
-  @ApiQuery({ name: 'queue', required: false, example: 'published' })
-  list(@Query(new ZodValidationPipe(reviewQuerySchema)) q: ReviewQueryDto) {
-    return this.service.publicList(q);
-  }
-
-  @Public()
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @ApiCreatedTypedEnvelopeResponse(CreateReviewResponseDto)
-  @Post()
-  @ApiOperation({ summary: 'Submit a review (pending moderation)' })
-  create(@Body(new ZodValidationPipe(createReviewSchema)) dto: CreateReviewDto) {
-    return this.service.create(dto);
-  }
-
-  @Public()
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @HttpCode(HttpStatus.OK)
-  @ApiOkTypedEnvelopeResponse(MarkHelpfulResponseDto)
-  @Post(':id/helpful')
-  @ApiOperation({
-    summary:
-      'Mark a published review helpful (once per signed-in account, or per guest IP; repeat votes are idempotent)',
-  })
-  // Round 22C: optional in code (guest vote deduped by IP), but the
-  // `string | undefined` parameter type made Swagger drop the
-  // @Headers('authorization') declaration entirely. Exact-name
-  // ApiHeader (round 21A pattern) declares it optional.
-  @ApiHeader({
-    name: 'authorization', required: false,
-    example: 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example.signature',
-    description: 'Optional Bearer <redacted> token: when present and valid the vote is deduped per account (and marking your own review helpful is refused); omit it to vote as a guest, deduped per IP. An invalid token is ignored, not rejected.',
-  })
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  helpful(
-    @Param('id', new ZodValidationPipe(idParamSchema)) id: string,
-    @Headers('authorization') authorization: string | undefined,
-    @Req() req: Request,
-  ) {
-    return this.service.markHelpful(id, { authorization, ipAddress: req.ip });
-  }
-}
-
-@ApiTags('admin-reviews')
-@ApiBearerAuth()
-@ApiErrorEnvelopeResponses()
-@Controller('admin/reviews')
-export class AdminReviewsController {
-  constructor(private readonly service: ReviewsService) {}
-
-  @ApiOkTypedEnvelopeResponse(AdminReviewListResponseDto)
-  @Get()
-  @ApiOperation({ summary: 'List reviews incl. pending/flagged (admin)' })
-  @RequirePermissions('reviews.read')
-  @ApiQuery({ name: 'page', required: false, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, example: 20 })
-  @ApiQuery({ name: 'status', required: false, example: 'PENDING' })
-  @ApiQuery({ name: 'source', required: false, example: 'DIRECT_BOOKING' })
-  @ApiQuery({ name: 'rating', required: false, example: '5' })
-  @ApiQuery({ name: 'queue', required: false, example: 'pending' })
-  list(@Query(new ZodValidationPipe(reviewQuerySchema)) q: ReviewQueryDto) {
-    return this.service.adminList(q);
-  }
-
-  @ApiOkTypedEnvelopeResponse(ReviewStatsResponseDto)
-  @Get('stats')
-  @ApiOperation({ summary: 'Review stats (counts, average rating)' })
-  @RequirePermissions('reviews.read')
-  stats() {
-    return this.service.adminStats();
-  }
-
-  @ApiCreatedTypedEnvelopeResponse(AdminReviewDto)
-  @Post(':id/moderate')
-  @ApiOperation({ summary: 'Moderate a review (approve/reject/hide/flag/unhide)' })
-  @RequirePermissions('reviews.moderate')
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  moderate(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ZodValidationPipe(idParamSchema)) id: string,
-    @Body(new ZodValidationPipe(moderateSchema)) dto: ModerateDto,
-  ) {
-    return this.service.moderate(id, dto, user.id);
-  }
-
-  @ApiCreatedTypedEnvelopeResponse(AdminReviewDto)
-  @Post(':id/reply')
-  @ApiOperation({ summary: 'Reply to a review publicly' })
-  @RequirePermissions('reviews.reply')
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  reply(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ZodValidationPipe(idParamSchema)) id: string,
-    @Body(new ZodValidationPipe(replySchema)) dto: ReplyDto,
-  ) {
-    return this.service.reply(id, dto, user.id);
-  }
-
-  @ApiOkTypedEnvelopeResponse(AdminReviewDto)
-  @Patch(':id/pin')
-  @ApiOperation({ summary: 'Pin or unpin a review' })
-  @RequirePermissions('reviews.moderate')
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  pin(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ZodValidationPipe(idParamSchema)) id: string,
-    @Body(new ZodValidationPipe(pinSchema)) dto: PinDto,
-  ) {
-    return this.service.pin(id, dto.pinned, user.id);
-  }
-
-  @ApiOkTypedEnvelopeResponse(AdminReviewDto)
-  @Patch(':id/recovery')
-  @ApiOperation({ summary: 'Update review service-recovery state' })
-  @RequirePermissions('reviews.moderate')
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  recovery(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ZodValidationPipe(idParamSchema)) id: string,
-    @Body(new ZodValidationPipe(recoverySchema)) dto: RecoveryDto,
-  ) {
-    return this.service.recovery(id, dto, user.id);
-  }
-}
-
-@Module({
-  controllers: [PublicReviewsController, AdminReviewsController],
-  providers: [ReviewsService],
-  exports: [ReviewsService],
-})
-export class ReviewsModule {}

@@ -1,20 +1,3 @@
-/**
- * Round 19B notifications adversarial extras:
- *  1. payment.alert staff notification (handler ready for the
- *     payments-side outbox emission; audit-only today).
- *  2. Internal (staff) mail lost its internal flag on transient
- *     retry: flush/admin-retry rechecked guest consent, so a staff
- *     member who opted out as a customer silently missed alerts.
- *  3. No retry backoff: flush runs every ~60s, so all 8 delivery
- *     attempts burned in ~8 minutes of provider outage.
- *  4. SMS cost guard: admin SMS templates up to 5000 chars rendered
- *     verbatim (~33 UCS-2 segments/guest) with no bound.
- *  5. Delivery to anonymized/no-email placeholder addresses
- *     (aggregate resolution after anonymize) attempted real SMTP.
- *  6. Missing critical template variables ({confirmUrl}) sent
- *     link-less mail instead of failing visibly.
- *  7. Quiet-hours DST regression (spring forward / fall back).
- */
 import {
   NotificationsDeliveryService, isInternalLog, parseRetryNotBefore,
   retryMarker, smsSegmentCount,

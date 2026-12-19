@@ -1,8 +1,3 @@
-/**
- * Round-7 reusable-template brand config: defaults must reproduce the
- * Ember & Oak demo exactly; overrides rebrand without code edits;
- * invalid values fall back (env.schema rejects them at boot).
- */
 import {
   anonymizedEmail, applyBrand, codePrefix, codeRef, noEmailPlaceholder,
   restaurantCurrency, restaurantDomain, restaurantLocale, restaurantName,

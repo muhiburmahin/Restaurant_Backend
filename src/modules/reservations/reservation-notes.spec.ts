@@ -7,13 +7,6 @@ import {
 import { PERMISSIONS_KEY } from '../../common/decorators/permissions.decorator';
 import { IS_PUBLIC_KEY } from '../../common/decorators/public.decorator';
 
-/**
- * Round-8: ReservationNote wiring. Internal staff notes are admin-only:
- * list (reservations.read), add/delete (reservations.update), audited
- * in the same transaction, isInternal forced, body never copied into
- * the audit log, and never present on guest/account serializers.
- */
-
 type Rec = Record<string, unknown>;
 
 const noteRow = (over: Rec = {}): Rec => ({

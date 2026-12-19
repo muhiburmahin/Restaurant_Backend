@@ -1,26 +1,3 @@
-/**
- * Round 53B — outbox handler anchored-now threading.
- *
- * Residual from 52C: drain stamps (processedAt / retry
- * availableAt) moved to anchored elapsed, but handlers received
- * no anchor, so their internal time decisions (notifications
- * quiet hours, stale-reminder drop, event-hold expiry) ran on
- * the instance clock, shifted by DB/instance skew. The handler
- * event now carries `nowAt()` — claim stamp + elapsed, advancing
- * like the flush job's nowAt (round 41B) rather than a snapshot,
- * because a handler may decide again after a slow first send.
- * Existing handlers ignore the extra field; registration sites
- * are unchanged. Notifications threads it through; direct calls
- * without an anchor fall back to the instance clock.
- *
- * Other handlers audited (instance clock remains, bounded):
- * gift-card paid (scheduled-delivery/expiry judged by instance,
- * shifts by skew; the deliverDue job path is already anchored),
- * staff invite expiry predicate (shifts by skew against a 72h
- * window), loyalty earn / deposit refund+intent+forfeit / order
- * refund / gift refund (no wall-clock decision — only elapsed
- * inline budgets, which are instance durations on both sides).
- */
 import { OutboxService } from './outbox/outbox.service';
 import { NotificationsService } from '../modules/notifications/notifications.facade';
 
@@ -28,11 +5,6 @@ type Rec = Record<string, unknown>;
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 
-// Instance clock pinned at 09:00Z; the anchored (DB) clock lags
-// it by 2h at 07:00Z. Quiet hours are 22:00-08:00 UTC, so the
-// instance clock is outside quiet hours and the anchored clock
-// is inside them — every decision below flips on which clock
-// the handler reads.
 const INSTANCE_NOW = new Date('2026-06-15T09:00:00Z');
 const ANCHORED_NOW = new Date(INSTANCE_NOW.getTime() - 2 * HOUR);
 const anchoredNowAt = (): Date => new Date(ANCHORED_NOW);

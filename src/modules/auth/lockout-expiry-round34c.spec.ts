@@ -1,20 +1,3 @@
-/**
- * Round 34C: lockout count was not reset when the lock expired, so
- * one wrong attempt after expiry re-locked immediately (count was
- * still at the threshold) — and an attacker could keep the owner
- * locked out forever with one guess per 15-minute window. Nothing
- * documented that strictness as intended. Fix: the first failure
- * after expiry atomically resets to count 1 / lockedUntil null
- * (fresh window), preserving no-increment-while-locked and the
- * lock being revealed only after a correct password (login flow,
- * covered by round3/round17 specs — recordFailedAttempt itself
- * returns nothing user-visible).
- *
- * The fake Prisma below implements the conditional-update semantics
- * the fix relies on (single-statement WHERE matching, comparison
- * filters never matching null) against one mutable row, so the
- * state assertions exercise the same transitions Postgres would.
- */
 import { AuthSession } from './auth-session';
 
 interface Row {

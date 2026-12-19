@@ -1,11 +1,6 @@
 import { publicPaymentsConfig } from './public-payments-config';
 import { RestaurantConfigService } from '../modules/restaurant-config/restaurant-config.service';
 
-/**
- * Round 21C — the public restaurant payload carries the Stripe
- * publishable key (and only that key) so browser checkout can
- * initialise Stripe.js; stub mode serves null.
- */
 describe('publicPaymentsConfig', () => {
   it('real payments: publishable key served, enabled, not stub', () => {
     expect(

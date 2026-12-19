@@ -24,31 +24,6 @@ import { GiftCardContext } from './gift-cards.shared';
 export const NOT_DELIVERABLE_ERROR =
   'not-deliverable: card disabled, expired, or has no balance';
 
-/**
- * Round 42B handler-timeout alignment (same accounting as round
- * 41B notifications). The paid handler is NOT one email: an order
- * carries quantity 1-20 (DTO @Max(20)) and the handler used to
- * email every card sequentially with the full 3-attempt SMTP
- * budget — worst case ~20 x 121s, which no timeout inside the
- * outbox deliver budget (claim stale 10m - 1m) or the jobs tick
- * (5m stage cap + overshoot <= 8m) can cover, so the drainer
- * abandoned it mid-loop at the default 30s and burned an attempt
- * (redelivery was safe — issuedGiftCardIds makes it a no-op —
- * but only by relying on that fence). Two changes bound it:
- * 1. Handler-path mail makes ONE SMTP attempt. A transient
- *    failure is not lost: deliverCard marks the delivery row
- *    FAILED and the delivery-resend job retries it with a fresh
- *    secret and the full attempt budget (cap/backoff below).
- * 2. Inline delivery is time-boxed: a card is only started
- *    inside GIFT_CARD_HANDLER_INLINE_DELIVERY_BUDGET_MS, so the
- *    loop's worst case is budget + one single-attempt send.
- *    Cards past the budget are marked with the deferred marker
- *    and the resend job delivers them on its next tick (no 15m
- *    failure floor — nothing failed, and the secret generated
- *    at issuance was never emailed, so rotation is safe).
- * Direct callers (stub confirmation) pass no budget and keep
- * the full attempt count with no inline cap.
- */
 export const GIFT_CARD_TX_TIMEOUT_MS = 20_000;
 export const GIFT_CARD_TX_MAX_WAIT_MS = 10_000;
 export const GIFT_CARD_HANDLER_INLINE_DELIVERY_BUDGET_MS = 60_000;
@@ -60,58 +35,11 @@ export const GIFT_CARD_PAID_HANDLER_TIMEOUT_MS =
   + GIFT_CARD_HANDLER_INLINE_DELIVERY_BUDGET_MS
   + EMAIL_SINGLE_ATTEMPT_WORST_CASE_MS
   + GIFT_CARD_HANDLER_DB_MARGIN_MS;
-/**
- * Refunded handler is DB-only (one advisory-locked transaction),
- * but its worst case (maxWait + timeout = 30s) sat exactly ON
- * the default handler timeout; explicit headroom instead.
- * Idempotent via giftRefundAppliedCents under the same lock.
- */
 export const GIFT_CARD_REFUNDED_HANDLER_TIMEOUT_MS =
   GIFT_CARD_TX_MAX_WAIT_MS
   + GIFT_CARD_TX_TIMEOUT_MS
   + GIFT_CARD_HANDLER_DB_MARGIN_MS;
 
-/**
- * Round 43C gift-card JOB stage-cap alignment. The scheduled-
- * delivery (take:100) and delivery-resend (take:50) jobs sent
- * sequentially at the full 3-attempt budget (~121s worst case
- * each), so one tick could run for hours of SMTP time: the jobs
- * runner abandoned the stage at its 5m cap (JOB_TIMEOUT_MS,
- * clamped to the remaining tick budget) while the invocation
- * kept running in the background — the in-flight guard and the
- * 15m fresh-PENDING claim lease absorbed overlap, but the tick
- * was monopolised and stage rotation starved.
- *
- * Both jobs now start a delivery only inside
- * GIFT_CARD_JOB_SEND_BUDGET_MS of the run starting, so the run's
- * worst case is budget + one full-budget send + DB margin =
- * exactly the 5m stage cap. The full 3-attempt budget is kept
- * per send: the arithmetic allows it (budget is positive and a
- * first send starting at ~0 finishes a worst case with ~149s
- * to spare; a second worst-case send can even start inside the
- * window), and these jobs ARE the durable retry, so there is
- * no queue behind them to absorb a single-attempt failure the
- * way the resend job absorbs the paid handler's (round 42B).
- *
- * Rows past the budget are simply not started — no marker is
- * written and updatedAt/attempts are untouched, so they stay
- * exactly as eligible next tick (SCHEDULED rows stay due;
- * FAILED/stale-PENDING rows stay past their floor/backoff;
- * 42B deferred rows keep their floor exemption). The deferred
- * marker is deliberately NOT used here: it exists to exempt a
- * never-attempted row from the resend floor, which these rows
- * do not need, and writing it would destroy the resend-attempt
- * count encoded in `error`.
- *
- * Residual: a stage that starts late in a tick gets an
- * effective cap of min(JOB_TIMEOUT_MS, remaining tick budget),
- * which the job cannot see (the register contract passes only
- * `now`), so a late start can still be abandoned near the tick
- * deadline — bounded now (~270s worst case, not take x 121s),
- * with the in-flight guard and claim lease absorbing it, as
- * for every domain job. SMTP socketTimeout is inactivity-
- * based, so a trickling server can exceed any finite bound.
- */
 /** Selection query, per-row claim tx/reads/writes, deferral log. */
 export const GIFT_CARD_JOB_DB_MARGIN_MS = 30_000;
 export const GIFT_CARD_JOB_SEND_BUDGET_MS =
@@ -119,30 +47,6 @@ export const GIFT_CARD_JOB_SEND_BUDGET_MS =
   - EMAIL_SEND_WORST_CASE_MS
   - GIFT_CARD_JOB_DB_MARGIN_MS;
 
-/**
- * Round 43C admin synchronous-delivery cap. Admin issue (1
- * card), admin resend (1 card) and corporate orders (up to 500
- * recipients) emailed inline at the full 3-attempt budget:
- * one send's ~121s worst case already outlives the default
- * 60s REQUEST_TIMEOUT_MS (the client gets a 504 while the
- * handler finishes in the background — for admin issue that
- * also loses the one-time redemptionCode in the response), and
- * a corporate batch was 500 sequential sends. Admin-path mail
- * is now single-attempt (worst case ~40s, inside the default
- * request timeout alongside the issuance transaction) — a
- * transient failure lands on the delivery row and the resend
- * job retries it with the full attempt budget, exactly as
- * after any inline failure today — and the corporate loop
- * additionally starts a delivery only inside this budget of
- * the request starting, deferring the rest to the resend job
- * via the 42B deferred marker (batch-marked, floor-exempt).
- * Worst-case corporate delivery phase: budget + one single-
- * attempt send = 50s. Residual: the issuance transaction
- * itself (60s tx timeout for max-size batches) precedes the
- * delivery phase, so a slow max-size batch can still cross a
- * short configured REQUEST_TIMEOUT_MS; the idempotency replay
- * and resend job then own recovery, as before.
- */
 export const GIFT_CARD_ADMIN_DELIVERY_BUDGET_MS = 10_000;
 
 /** Marker for inline-budget deferrals; resend picks these up next tick. */
@@ -153,7 +57,6 @@ export function isDeferredGiftDelivery(error: string | null): boolean {
   return error?.startsWith(DEFERRED_GIFT_DELIVERY_ERROR_PREFIX) ?? false;
 }
 
-/** Round 37C: resend-job attempt cap + backoff (marker in error). */
 export const MAX_GIFT_DELIVERY_RESENDS = 20;
 export function parseGiftResendAttempts(error: string | null): number {
   const match = error?.match(/^resend-attempts:(\d+):/);
@@ -184,39 +87,18 @@ export class GiftCardsIssueCommands {
     private readonly context: GiftCardContext,
   ) {}
 
-  /**
-   * Outbox handler for 'gift-card.purchase.paid'. Idempotent: if cards were
-   * already issued for this payment, returns them without re-issuing.
-   */
   async issueFromPaidPayment(
     paymentId: string,
     opts: {
       inlineDeliveryBudgetMs?: number;
       emailMaxAttempts?: number;
-      /**
-       * Round 54B: advancing DB-anchored now from the outbox
-       * handler context (OutboxHandler.nowAt, round 53B). The
-       * scheduled-delivery deliverNow decision and the expiry
-       * base below read it; direct callers (stub confirmation)
-       * omit it and keep the instance clock, the only anchor a
-       * non-drain call has.
-       */
       nowAt?: () => Date;
-      /** Round 55B: outbox aggregate the payload payment must link to. */
       aggregateId?: string;
     } = {},
   ): Promise<{ giftCardCodes: string[] }> {
     const config = await this.context.getConfig();
-    // Atomic + idempotent: one advisory-locked transaction creates all
-    // cards, ledger rows, deliveries and the per-card record on the
-    // payment. Concurrent confirmStub + outbox calls serialize here;
-    // a partial failure rolls everything back and can be retried.
     const issued = await this.prisma.$transaction(
       async (tx) => {
-        // Same advisory lock as handlePurchaseRefunded: issuance and
-        // refund clawback for one payment serialize, so a refund that
-        // finalizes first is visible to the re-check below and a refund
-        // that finalizes after issuance claws the issued cards back.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`gift-purchase:${paymentId}`}))`;
         const payment = await tx.payment.findUnique({
           where: { id: paymentId },
@@ -228,11 +110,6 @@ export class GiftCardsIssueCommands {
         const meta = (payment.providerMeta ?? {}) as unknown as PendingOrderMeta & {
           issuedGiftCardIds?: string[];
         };
-        // Round 55B: refuse a payload payment that does not link
-        // back to the event aggregate (see
-        // giftPurchaseAggregateMatches) — issuing would mint and
-        // email spendable cards for another guest's purchase
-        // under this event. Throwing dead-letters visibly.
         if (
           opts.aggregateId
           && !giftPurchaseAggregateMatches(
@@ -252,11 +129,6 @@ export class GiftCardsIssueCommands {
         if (payment.status !== 'PAID') {
           throw AppError.conflict('Gift card payment is not PAID; refusing to issue.');
         }
-        // A refund/chargeback that succeeded before issuance (its
-        // clawback handler saw no cards and recorded nothing) must not
-        // be followed by issuing spendable cards for refunded money.
-        // Status alone is not enough: it can still read PAID in the
-        // window before the refund path updates it.
         const totalRefundedCents = payment.refunds.reduce(
           (sum, r) => sum + r.amountCents, 0,
         );
@@ -278,15 +150,6 @@ export class GiftCardsIssueCommands {
         const scheduled = meta.deliveryMethod === 'EMAIL_SCHEDULED' && meta.scheduledAt
           ? new Date(meta.scheduledAt)
           : null;
-        // Round 54B: one anchored read at the decision point
-        // (after the lock + payment read, so elapsed handler
-        // time counts), shared by deliverNow and the expiry
-        // base — previously two instance-clock reads, so an
-        // instance ahead of the DB emailed a scheduled card
-        // early (secret minted, spendable before its date) and
-        // an instance behind deferred a due card to the
-        // scheduled job while stamping expiry from its own
-        // lagging clock.
         const decisionNow = opts.nowAt?.() ?? new Date();
         const deliverNow = !scheduled || scheduled <= decisionNow;
         const results: Array<{ card: GiftCard; secret: string | null }> = [];

@@ -1,7 +1,3 @@
-/**
- * Events queries service — read-only lists and details of events and
- * bookings for guests and admins.
- */
 import type { Prisma } from '@prisma/client';
 import { parseSort } from '../../common/dto/list-query.dto';
 import { paginate } from '../../common/dto/pagination.dto';

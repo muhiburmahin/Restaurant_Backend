@@ -1,18 +1,3 @@
-/**
- * Round 45B: dedicated order-refund outbox event (proper backstop).
- *
- * Round 44C left order-cancel refunds inline-complete and
- * unbounded because order.cancelled is notification-only. Now
- * the cancel transaction enqueues order.refund_requested when
- * captured siblings exist, HTTP/job inline attempts are
- * budget-capped (first slice always starts), the handler
- * time-boxes its slice loop and defers a remainder to a fresh
- * event copy without burning an attempt, slice failures throw
- * for backoff redelivery, REFUND_FAILED is set on failure and
- * reconciled on eventual success, and a bounded sweep
- * re-enqueues pre-event REFUND_FAILED/PENDING cancels that
- * payments.reconcile-stale cannot see.
- */
 import { Logger } from '@nestjs/common';
 import { JOB_TIMEOUT_MS, TICK_BUDGET_MS } from '../../common/jobs/jobs.service';
 import { EVENT_NOTIFICATIONS, OUTBOX_EVENT_ACKS } from '../notifications/notifications.types';
@@ -90,7 +75,6 @@ function refundRig(captured: Rec[], refundImpl: (paymentId: string) => Promise<R
   const prisma: Rec = {
     payment: { findMany: jest.fn(async () => captured) },
     order: {
-      // Round 47C: handler re-reads status/reason from the row.
       findUnique: jest.fn(async () => ({
         status: 'CANCELLED',
         cancelReason: 'guest cancelled',

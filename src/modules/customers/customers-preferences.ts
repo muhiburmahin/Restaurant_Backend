@@ -1,5 +1,3 @@
-/** Account self-service preferences (round-11 split from
- * CustomersService). */
 import type { ConsentType } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { phoneVariants, validationError } from '../audit-logs/shared.util';

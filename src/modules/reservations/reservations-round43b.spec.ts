@@ -1,19 +1,3 @@
-/**
- * Round 43B: reservations deposit Stripe handler timeout alignment.
- *
- * The deposit intent/refund outbox handlers were the last handlers
- * still at the 30s default while calling Stripe, where ONE call
- * runs up to 61s (20s client timeout x 3 SDK attempts + retry
- * sleep) and the refund handler loops an unbounded number of
- * payment slices — the drainer abandoned them mid-call, burned
- * attempts, and only idempotency keys absorbed the overlap. Now:
- * explicit timeouts derived from the exported Stripe worst-case
- * constants, the best-effort superseded-intent cancel is
- * single-attempt, the refund slice loop is time-boxed with the
- * remainder deferred to a fresh event (no attempt burn), and the
- * payments.reconcile-stale job budget leaves room for its
- * in-flight item inside the per-job timeout.
- */
 import { Logger } from '@nestjs/common';
 import {
   JOB_TIMEOUT_MS, TICK_BUDGET_MS,
@@ -67,10 +51,6 @@ describe('round43B Stripe call worst-case accounting', () => {
   });
 
   it('pins the constants against the live Stripe client config', () => {
-    // The config literals live in integrations/stripe; if they
-    // change without the payments-wrapper constants following,
-    // every handler timeout derived from them is wrong — fail
-    // here instead of silently re-misaligning.
     const config = {
       get: (key: string) =>
         key === 'STRIPE_SECRET_KEY' ? 'sk_test_round43b' : 'usd',

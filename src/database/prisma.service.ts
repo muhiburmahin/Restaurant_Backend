@@ -1,22 +1,17 @@
-import {
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 
-/**
- * Prisma client with lifecycle hooks. A failed initial connect is logged,
- * not fatal: /health/live must still answer and /health/ready reports the
- * database state honestly (503) instead of the process crash-looping.
- */
+export const STARTUP_CONNECT_TIMEOUT_MS = 2_000;
+const RECONNECT_INITIAL_DELAY_MS = 5_000;
+const RECONNECT_MAX_DELAY_MS = 30_000;
+
 @Injectable()
-export class PrismaService
-  extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
-{
+export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
+  private connected = false;
+  private destroyed = false;
+  private reconnectTimer: NodeJS.Timeout | null = null;
+  private reconnectAttempt = 0;
 
   constructor() {
     super({
@@ -27,49 +22,109 @@ export class PrismaService
       ],
     });
     const slowMs = parseSlowQueryMs(process.env.SLOW_QUERY_MS);
-    // Slow-query logging (round 9): structured JSON line when a query
-    // meets/exceeds SLOW_QUERY_MS (default 500). Params are NEVER
-    // logged (they carry guest PII/secrets); string literals in the
-    // SQL text are scrubbed too — see sanitizeQueryForLog.
-    (this as unknown as {
-      $on: (
-        event: string,
-        cb: (e: { duration: number; query: string; target?: string }) => void,
-      ) => void;
-    }).$on('query', (e) => {
+    (
+      this as unknown as {
+        $on: (
+          event: string,
+          cb: (e: { duration: number; query: string; target?: string }) => void,
+        ) => void;
+      }
+    ).$on('query', (e) => {
       const entry = buildSlowQueryLog(e, slowMs);
       if (entry) this.logger.warn(entry);
     });
   }
 
+  get isConnected(): boolean {
+    return this.connected;
+  }
+
   async onModuleInit(): Promise<void> {
+    this.destroyed = false;
+    await this.tryConnectBounded(STARTUP_CONNECT_TIMEOUT_MS);
+  }
+
+  /**
+   * Attempt `$connect()` within a bounded startup budget so an unreachable
+   * database never blocks HTTP server startup or `/health/live`. On failure
+   * or timeout, schedules bounded background retries until connected or
+   * destroyed.
+   */
+  async tryConnectBounded(
+    timeoutMs: number = STARTUP_CONNECT_TIMEOUT_MS,
+  ): Promise<boolean> {
+    if (this.destroyed) return false;
+    let timer: NodeJS.Timeout | undefined;
     try {
-      await this.$connect();
+      await Promise.race([
+        this.$connect(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Database startup connect timed out after ${timeoutMs}ms`)),
+            timeoutMs,
+          );
+          timer.unref();
+        }),
+      ]);
+      this.connected = true;
+      this.reconnectAttempt = 0;
       this.logger.log('Database connected');
+      return true;
     } catch (err) {
+      this.connected = false;
       this.logger.error(
         'Database connection failed at startup; /health/ready will report 503 until it recovers.',
-        err instanceof Error ? err.stack : String(err),
+        err instanceof Error ? err.message : String(err),
       );
+      this.scheduleReconnect(timeoutMs);
+      return false;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
+  private scheduleReconnect(timeoutMs: number): void {
+    if (this.destroyed || this.reconnectTimer) return;
+    const delayMs = Math.min(
+      RECONNECT_MAX_DELAY_MS,
+      RECONNECT_INITIAL_DELAY_MS * Math.pow(2, this.reconnectAttempt),
+    );
+    this.reconnectAttempt += 1;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      void this.tryConnectBounded(timeoutMs);
+    }, delayMs);
+    this.reconnectTimer.unref();
+  }
+
   async onModuleDestroy(): Promise<void> {
+    this.destroyed = true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.connected = false;
     await this.$disconnect();
   }
 
   /** Readiness probe with a hard timeout (never hangs the health route). */
   async ping(timeoutMs = 2000): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
     try {
       await Promise.race([
         this.$queryRaw`SELECT 1`,
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('DB ping timeout')), timeoutMs),
-        ),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('DB ping timeout')), timeoutMs);
+          timer.unref();
+        }),
       ]);
+      this.connected = true;
       return true;
     } catch {
+      this.connected = false;
       return false;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 }
@@ -81,13 +136,6 @@ export function parseSlowQueryMs(raw: string | undefined): number {
   return Number.isFinite(value) && value >= 1 ? Math.floor(value) : 500;
 }
 
-/**
- * Make SQL text safe to log: Prisma parameterises values ($1, $2…)
- * and the params themselves are never logged, but a raw/unsafe query
- * could embed literals — scrub quoted strings and long digit runs
- * (phone/card-like) before truncating. Table/column names survive,
- * which is what makes the log useful for finding the slow query.
- */
 export function sanitizeQueryForLog(query: string): string {
   return query
     .replace(/'(?:[^']|'')*'/g, "'?'")

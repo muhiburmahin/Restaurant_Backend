@@ -1,8 +1,3 @@
-/**
- * Account validation — checks the filters and change/cancel requests for a
- * guest's own reservations and orders. Bad input is rejected before the
- * service runs.
- */
 import { z } from 'zod';
 import {
   enumSchema,
@@ -15,12 +10,6 @@ import {
   ACCOUNT_ORDER_SCOPES,
   ACCOUNT_RESERVATION_SCOPES,
 } from './account.dto';
-
-/**
- * Round-7 Zod schemas mirroring account.dto.ts exactly (strict
- * unknown-key rejection). Query page/limit coerce explicitly from
- * query strings; body partySize must be a real JSON number.
- */
 
 const DATE_MSG = 'date must be a calendar date in YYYY-MM-DD format';
 const TIME_MSG = 'time must be a local time in HH:MM (24-hour) format';

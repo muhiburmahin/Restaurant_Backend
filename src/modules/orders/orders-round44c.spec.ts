@@ -1,23 +1,3 @@
-/**
- * Round 44C: orders.expire-unpaid time-box + order-cancel inline
- * refund honesty.
- *
- * The sweep took up to 100 candidates and cancelOrder refunds
- * captured sibling payments synchronously (one Stripe slice up
- * to 61s), so one tick could outlive the 5m job stage cap by
- * hours of provider time. Starts are now gated inside
- * ORDER_EXPIRE_UNPAID_BUDGET_MS (first eligible candidate always
- * starts; the rest stay untouched and eligible next tick,
- * oldest first, deferred count logged/returned).
- *
- * Round 45B superseded the cancel-loop half: orders now have
- * an outbox refund backstop (order.refund_requested), so the
- * inline attempt is budget-capped and a remainder defers to
- * the handler (see orders-round45b.spec). The rig below gives
- * the cancel transaction its captured siblings so the backstop
- * event is enqueued; instant mock slices still all finish
- * inside the inline budget.
- */
 import { Logger } from '@nestjs/common';
 import { JOB_TIMEOUT_MS, TICK_BUDGET_MS } from '../../common/jobs/jobs.service';
 import {

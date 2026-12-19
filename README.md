@@ -131,9 +131,9 @@ are preserved, existing passwords/roles/suspensions are never reset.
 | Feature | Env vars | Without them |
 |---|---|---|
 | Stripe payments | `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (all three, same account/mode; production refuses a partial set) | Stub PaymentIntents, clearly labelled, never a real charge. The publishable key alone is public-safe and is served to the browser as `stripePublishableKey` (+ `paymentsEnabled`/`paymentsStub`) on `GET /public/restaurant` for Stripe.js; secret/webhook keys never leave the server |
-| Email | `SMTP_HOST` (+ port/user/pass) | Emails are logged only |
+| Email | `EMAIL_HOST=smtp.gmail.com`, `EMAIL_PORT=587`, `EMAIL_SECURE=false`, `EMAIL_USER`, `EMAIL_PASS` (Google App Password), `EMAIL_FROM` (legacy `SMTP_*` / `MAIL_FROM` also accepted) | Emails are logged only |
 | SMS | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | SMS logged only |
-| File storage | `STORAGE_DRIVER=local` (default), `UPLOAD_DIR` | Local disk. `STORAGE_DRIVER=s3` is **not wired yet** — selecting it makes uploads fail with a clear 503 until an S3 client is added |
+| File storage | `STORAGE_DRIVER=local` (default, dev) or `STORAGE_DRIVER=cloudinary` (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`) | Local disk (`UPLOAD_DIR`) or Cloudinary CDN |
 | Error tracking | `SENTRY_DSN` | Off (hook only; no Sentry SDK is bundled) |
 | MFA / captcha | — | Not built (hooks only); do not promise them yet |
 
@@ -311,3 +311,41 @@ node scripts\verify-invariants.mjs        # data-integrity invariants
   `health.ready_failed` names pending/failed/drifted migrations), or the
   instance is draining for shutdown. `/health/live` only proves the
   process is running.
+
+
+## Production deployment (Windows & Linux)
+
+Set production environment variables in `.env` (or your platform's secret manager):
+- `NODE_ENV=production`, `PORT=4000`, `DATABASE_URL`
+- `JWT_ACCESS_SECRET` (32+ char random), `GIFT_CARD_HMAC_SECRET` (32+ char random)
+- `FRONTEND_URL` (public `https://...`), `CORS_ORIGINS` (exact `https://...` origin)
+- `STORAGE_DRIVER=cloudinary` + `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
+- `EMAIL_HOST=smtp.gmail.com`, `EMAIL_PORT=587`, `EMAIL_SECURE=false`, `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM`
+
+### Windows PowerShell
+```powershell
+npm ci
+npx prisma generate
+npx prisma migrate deploy
+# First-time fresh DB only (requires SEED_ALLOW_PRODUCTION=true + all SEED_*_PASSWORD set):
+# npx prisma db seed
+npm run build
+npm start
+```
+
+### Linux / macOS
+```bash
+npm ci
+npx prisma generate
+npx prisma migrate deploy
+# First-time fresh DB only:
+# npx prisma db seed
+npm run build
+npm start
+```
+
+### Docker Compose (PostgreSQL + Backend)
+```bash
+docker compose --profile app up -d --build
+docker compose exec api npx prisma migrate deploy
+```

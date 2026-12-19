@@ -4,16 +4,6 @@ import { PAYMENT_STATUS_VALUES } from '../payments/payments.dto';
 import { REFUND_STATUS_VALUES } from '../payments/payments-response.dto';
 import { EVENT_BOOKING_STATUS_VALUES } from './events.dto';
 
-/**
- * Event response DTOs (round 24C) — OpenAPI documentation of the
- * exact shapes returned by the events queries / admin / booking
- * services. Documentation only. List/detail/create/update present
- * the full Event row plus its tiers (each with honest seatsLeft),
- * bookedQuantity, seatsLeft, isSoldOut and displayStatus
- * (EventsCapacityService.present). Public lists include active
- * tiers only; admin reads include inactive tiers too.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TS_EXAMPLE = '2026-12-18T00:00:00.000Z';
 
@@ -77,12 +67,6 @@ export class EventListResponseDto {
   @ApiProperty({ type: PageMetaDto }) meta!: PageMetaDto;
 }
 
-/**
- * data of PATCH /admin/events/:id. bookingsCancelled (and
- * refundFailures, when a cascade refund failed) appear only when
- * the update cancelled the event; promotedFromWaitlist only when
- * freed seats promoted waitlisted bookings.
- */
 export class AdminUpdateEventResponseDto extends EventResponseDto {
   @ApiPropertyOptional({ type: [String], example: ['EO-EVT-1001'], description: 'Booking references cancelled by an event cancellation' }) bookingsCancelled?: string[];
   @ApiPropertyOptional({ type: [String], example: ['EO-EVT-1002'], description: 'Booking references whose cascade refund failed and needs manual follow-up' }) refundFailures?: string[];
@@ -100,12 +84,6 @@ export class AdminUpdateEventTierResponseDto extends EventTierResponseDto {
   @ApiPropertyOptional({ type: [String], example: ['EO-EVT-1003'], description: 'Booking references promoted from the waitlist by this update' }) promotedFromWaitlist?: string[];
 }
 
-/**
- * data of DELETE /admin/events/tiers/:tierId. A tier with bookings
- * is deactivated instead of deleted and returns the full tier row
- * plus note; an unused tier returns only { id, deleted:true }.
- * Fields other than id are therefore branch-dependent.
- */
 export class EventTierDeletedResponseDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
   @ApiPropertyOptional({ enum: [true], example: true, description: 'Present (true) only when the tier was actually deleted' }) deleted?: true;
@@ -131,11 +109,6 @@ export class EventBookingTierSummaryResponseDto {
   @ApiProperty({ example: 'Standard' }) name!: string;
 }
 
-/**
- * Admin booking list item: the full EventBooking row (presentBooking
- * adds dbStatus, an alias of status, and serialises holdExpiresAt)
- * plus event/tier summaries.
- */
 export class AdminEventBookingResponseDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
   @ApiProperty({ example: 'EO-EVT-1001', description: 'Human booking reference (EO-RSVP-… for free events)' }) code!: string;
@@ -184,13 +157,6 @@ export class EventBookingRefundSummaryResponseDto {
   @ApiProperty({ enum: REFUND_STATUS_VALUES, example: 'SUCCEEDED' }) status!: (typeof REFUND_STATUS_VALUES)[number];
 }
 
-/**
- * data of POST /public/events/bookings/:bookingId/cancel and
- * POST /admin/events/bookings/:bookingId/cancel. refund is null
- * when nothing captured was refunded; refundError/refundRequired
- * appear only when a refund was due but failed (the cancellation
- * itself still stands).
- */
 export class CancelEventBookingResponseDto {
   @ApiProperty({ example: 'EO-EVT-1001' }) reference!: string;
   @ApiProperty({ enum: ['CANCELLED'], example: 'CANCELLED' }) status!: 'CANCELLED';

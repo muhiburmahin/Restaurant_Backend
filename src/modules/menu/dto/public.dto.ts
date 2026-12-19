@@ -27,10 +27,6 @@ export class PublicMenuQueryDto {
   @MaxLength(200)
   search?: string;
 
-  // Explicit type: string | string[] emits design:type Object, which
-  // Swagger rendered as an empty allOf Object schema (round 12). The
-  // comma-separated form is the documented wire format; repeated
-  // parameters are also accepted by the Zod query schema.
   @ApiPropertyOptional({
     type: String,
     description:

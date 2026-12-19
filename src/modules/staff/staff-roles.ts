@@ -101,12 +101,6 @@ export function assertRoleChangeAllowed(params: {
   }
 }
 
-/**
- * Round 17B: reactivation mirrors deactivation — only an owner may
- * reactivate an owner. Without this, an admin could undo an
- * owner-imposed deactivation of another owner (deactivate/resend-invite
- * already had the owner-only rule; reactivate was the odd one out).
- */
 export function assertReactivateAllowed(params: {
   actorId: string;
   actorRoles: readonly RoleName[];

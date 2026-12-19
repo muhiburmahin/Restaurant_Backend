@@ -1,15 +1,3 @@
-/**
- * Round 54B: staff invite handler anchored-now adoption.
- *
- * 53B gave outbox handlers an advancing DB-anchored `event.nowAt`,
- * but the staff.invited handler never forwarded it: deliverInvite
- * judged the pending invitation's 72h expiry on the instance
- * clock, so an instance ahead of the DB refused (and stripped
- * the token of) an invite still live on the DB clock, and one
- * behind mailed a set-password link already dead there. The
- * handler now forwards event.nowAt; direct callers omit it and
- * keep the instance fallback.
- */
 import { StaffInvitesService } from './staff-invites.service';
 import { StaffService } from './staff.service';
 
@@ -17,11 +5,6 @@ type Rec = Record<string, unknown>;
 
 const HOUR = 3600_000;
 
-/**
- * Rig whose invitation.findFirst honours the expiry predicate
- * exactly as Prisma would: the row matches only while
- * expiresAt > where.expiresAt.gt.
- */
 function rig(opts: {
   expiresAt: Date;
   onUserRead?: () => void;

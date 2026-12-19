@@ -53,11 +53,6 @@ export class PublicPromotionsController {
   }
 }
 
-/**
- * Admin promo codes. The permission catalogue has no dedicated
- * promotions key, so these sit under settings.read/settings.manage
- * (OWNER/ADMIN) until the coordinator adds one.
- */
 @ApiTags('admin-promotions')
 @ApiBearerAuth()
 @ApiErrorEnvelopeResponses()
@@ -69,9 +64,6 @@ export class AdminPromotionsController {
   @ApiOkTypedEnvelopeResponse(PromoCodeListResponseDto)
   @Get()
   @ApiOperation({ summary: 'List promo codes' })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 20 })
   @ApiQuery({ name: 'search', required: false, example: 'WELCOME' })

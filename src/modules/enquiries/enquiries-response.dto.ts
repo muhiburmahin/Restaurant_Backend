@@ -5,13 +5,6 @@ import {
   PAYMENT_STATUS_VALUES,
 } from '../payments/payments.dto';
 
-/**
- * Enquiries response DTOs (round 24D) — OpenAPI documentation of the
- * exact shapes returned by EnquiriesService /
- * EnquiriesCatalogueService. Documentation only. Catalogue rows are
- * full Prisma rows; admin catalogue rows add referenceCount.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TS = '2026-12-18T00:00:00.000Z';
 
@@ -142,11 +135,6 @@ export class AdminEnquiryAddOnListResponseDto {
   @ApiProperty({ type: PageMetaDto }) meta!: PageMetaDto;
 }
 
-/**
- * data of DELETE admin catalogue rows (suite/set-menu/package/add-on):
- * hard-deleted when unreferenced, otherwise deactivated — isActive is
- * present only on the deactivated branch.
- */
 export class CatalogueDeleteResponseDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
   @ApiProperty({ example: true, description: 'False when enquiries reference the row (deactivated instead)' }) deleted!: boolean;
@@ -230,10 +218,6 @@ export class EnquirySuiteSummaryDto {
   @ApiProperty({ example: 'Hearth Suite' }) name!: string;
 }
 
-/**
- * Full Enquiry row + SLA fields (withSla). estimate is the stored
- * estimator snapshot (EnquiryEstimateDto + packageName) or null.
- */
 export class EnquiryAdminViewDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
   @ApiProperty({ example: 'EO-PD-1001-X7K2' }) code!: string;

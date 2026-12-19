@@ -28,13 +28,6 @@ import {
 } from './utils/security.util';
 import { ZodValidationPipe } from './validation/zod-validation.pipe';
 
-/**
- * Round 19C: common-infrastructure adversarial pass. Each test names a
- * defect found by auditing cache / idempotency / outbox / logging /
- * middleware / filters / guards against edge inputs the earlier
- * rounds did not cover.
- */
-
 describe('round19c: log redaction gaps', () => {
   it('redacts redemptionCode and pickupCode (live credentials), keeps operational codes', () => {
     const out = redact({

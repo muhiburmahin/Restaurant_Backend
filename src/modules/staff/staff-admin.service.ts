@@ -1,7 +1,3 @@
-/**
- * Staff admin service — admins list, view, change, deactivate and reactivate
- * staff, and see the roles/permissions catalogue.
- */
 import type { Prisma, RoleName } from '@prisma/client';
 import { parseSort } from '../../common/dto/list-query.dto';
 import { paginate } from '../../common/dto/pagination.dto';
@@ -22,11 +18,6 @@ import {
 } from './staff-roles';
 import { StaffContextService } from './staff-context.service';
 
-/**
- * Staff administration: list/detail, profile + role edits,
- * deactivate/reactivate and the roles/permissions catalogue.
- * Composed by StaffService.
- */
 export class StaffAdminService {
   constructor(
     private readonly prisma: PrismaService,
@@ -122,7 +113,6 @@ export class StaffAdminService {
 
   async detail(id: string) {
     const user = await this.context.loadStaff(this.prisma, id);
-    // Round-31C: only permission keys are read from this row.
     const withPerms = await this.prisma.user.findUnique({
       where: { id },
       select: {
@@ -330,20 +320,12 @@ export class StaffAdminService {
       });
       await tx.user.update({
         where: { id },
-        // Round 17B: bump passwordChangedAt so access tokens minted
-        // before deactivation fail AuthGuard's pwdAt check forever —
-        // otherwise reactivating within the token TTL revived them
-        // even though every refresh session was revoked.
         data: { status: 'DEACTIVATED', passwordChangedAt: new Date() },
       });
       await tx.staffProfile.updateMany({
         where: { userId: id },
         data: { isActive: false },
       });
-      // Kill every live credential: refresh sessions, legacy refresh
-      // tokens, outstanding reset/verification links and pending invites.
-      // AuthGuard also rejects DEACTIVATED users, so unexpired access
-      // tokens die on their next request.
       const sessions = await tx.authSession.updateMany({
         where: { userId: id, revokedAt: null },
         data: { revokedAt: new Date(), revokedReason: 'staff-deactivated' },

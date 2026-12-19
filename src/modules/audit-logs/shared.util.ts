@@ -22,25 +22,11 @@ export function validationError(message: string, field?: string): AppError {
 
 const SENSITIVE_KEY =
   /(password|passwd|secret|token|api[-_]?key|private[-_]?key|signature|credential|otp[-_]?code|pin[-_]?code|cvv|cvc|card[-_]?number|authorization|cookie|hash|mfa|idempotency|providerMeta|rawResponse|redemption|confirmUrl|unsubscribeUrl|voterKey|claim)/i;
-/**
- * Personal-data keys (round 13): the audit trail must not become a second
- * copy of guest PII, so person names, contact channels, addresses, dates
- * of birth, device/IP identifiers and free-text fields a guest can write
- * into are redacted wholesale. Bare `name`/`title` stay (menu/content
- * names are operational); person-name variants do not.
- */
 const PII_KEY = /(e[-_]?mail|phone|mobile|to[-_]?address|recipient|first[-_]?name|last[-_]?name|full[-_]?name|guest[-_]?name|sender[-_]?name|driver[-_]?name|customer[-_]?name|author[-_]?name|contact[-_]?name|applicant[-_]?name|company[-_]?name|address|line1|line2|postal[-_]?code|zip[-_]?code|birthday|anniversary|date[-_]?of[-_]?birth|dob|ip[-_]?address|user[-_]?agent|device[-_]?label|file[-_]?name|resume[-_]?url|avatar[-_]?url|allergy|allergen|dietary|occasion|seating[-_]?preference)/i;
 const FREE_TEXT_KEY = /^(note|notes|message|body|subject|guestNote|customerNote|dietaryNote|allergyNote|adminNotes|allergenNotes|coverNote|recoveryNote|experienceText|cancelReason|lostReason|ownerReply)$/i;
 const EMAIL_IN_TEXT = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const PHONE_IN_TEXT = /(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}\b|\+\d{7,15}\b/g;
 
-/**
- * Redact an audit before/after snapshot (audit finding 15, round 13):
- * credentials and personal data are removed outright (no partial masks —
- * an email domain or phone suffix still identifies), and email/phone
- * patterns embedded in prose values are masked. Dates/Decimals become
- * JSON-safe.
- */
 export function redactAuditValue(value: unknown, depth = 0): unknown {
   if (value === null || value === undefined) return value;
   if (value instanceof Date) return value.toISOString();
@@ -48,10 +34,6 @@ export function redactAuditValue(value: unknown, depth = 0): unknown {
     return value
       .replace(EMAIL_IN_TEXT, '[redacted]')
       .replace(PHONE_IN_TEXT, '[redacted]')
-      // Round 19A: credential-shaped prose (webhook/alert `reason`
-      // strings, error text) and sensitive URL params beyond the
-      // original exact `token=`/`code=` — access_token, signature,
-      // api_key, Bearer headers, Stripe secrets, JWTs, card numbers.
       .replace(/([?&](?:[A-Za-z0-9_-]*?(?:token|secret|password|signature)|api[-_]?key|code)=)[^\s&"']+/gi, '$1[redacted]')
       .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
       .replace(/\b(?:(?:sk|rk)_(?:live|test)_|whsec_)[A-Za-z0-9_]+/g, '[redacted]')
@@ -84,11 +66,6 @@ export async function writeAudit(
     ipAddress?: string | null;
   },
 ): Promise<void> {
-  // Correlation (round-6): stamp the originating request id into the
-  // after-snapshot (there is no requestId column). Plain-object
-  // snapshots get a `requestId` key; an absent snapshot becomes
-  // `{ requestId }`; non-object snapshots are left untouched. An
-  // explicit requestId already in the snapshot wins.
   const requestId = getRequestId();
   let after = params.after;
   if (requestId) {

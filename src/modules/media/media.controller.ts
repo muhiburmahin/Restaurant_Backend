@@ -52,11 +52,6 @@ class UploadMediaDto {
   credit?: string;
 }
 
-/**
- * Hard cap at the interceptor (10 MB, the MAX_UPLOAD_MB default); the
- * service re-checks against the configured MAX_UPLOAD_MB and sniffs
- * the real mime type from magic bytes.
- */
 const INTERCEPTOR_MAX_BYTES = 10 * 1024 * 1024;
 
 @ApiTags('admin-media')
@@ -109,7 +104,6 @@ export class AdminMediaController {
   @ApiOkTypedEnvelopeResponse(MediaListResponseDto)
   @Get()
   @ApiOperation({ summary: 'List uploaded media assets' })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema, enum and required still come from the DTO/@Param; values mirror the Zod query/param schemas).
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 20 })
   list(@Query(new ZodValidationPipe(plainListQuerySchema)) query: ListQueryDto) {
@@ -126,11 +120,6 @@ export class AdminMediaController {
   }
 }
 
-/**
- * Public file serving for uploaded assets. main.ts registers no static
- * /uploads route, so assets are served here by id (soft-deleted assets
- * 404). StreamableFile bypasses the JSON envelope interceptor.
- */
 @ApiTags('public-media')
 @ApiErrorEnvelopeResponses()
 @Controller('public/media')
@@ -147,8 +136,6 @@ export class PublicMediaController {
   @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
   async getFile(@Param('id', new ZodValidationPipe(idParamSchema)) id: string): Promise<StreamableFile> {
     const { buffer, mimeType, fileName } = await this.service.getPublicFile(id);
-    // Round 17B: also strips control + unicode bidi-override characters
-    // (extension spoofing in download UIs), not just quotes/CRLF.
     const safeName = safeDownloadFileName(fileName);
     // PDFs download as attachments (no inline script execution surface);
     // images render inline. RFC 5987 filename for non-ASCII names.

@@ -1,25 +1,10 @@
 import type { Reservation } from '@prisma/client';
 import type { LocationContext } from './reservations.types';
 
-/**
- * Pure reservation presenters (guest/admin serialization, internal
- * note shape, notification payload). No I/O: callers pass the loaded
- * row + location context. Internal staff notes are only ever shaped
- * here for admin responses; serializeReservation never carries them.
- */
 export function reservationNotificationPayload(
   r: Reservation & { area?: { slug: string; name: string } },
   ctx: LocationContext,
 ): Record<string, unknown> {
-  // Round 49B: no guest identity in the outbox payload. The code
-  // is a guest credential and name/phone/email are PII whose
-  // presence let anonymize's identity scan dead-letter the
-  // notification (and a surviving snapshot could mail the guest
-  // after anonymize scrubbed the row). The notifications handler
-  // re-derives recipient + name/code from the DB reservation row
-  // at send time (resolveAggregate); only ids, numbers, enums and
-  // schedule/area facts ride in the payload. Legacy in-flight
-  // payloads with identity fields still process unchanged.
   return {
     reservationId: r.id,
     partySize: r.partySize,

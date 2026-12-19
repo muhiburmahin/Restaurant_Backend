@@ -1,13 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { PageMetaDto } from '../public-content/public-content-response.dto';
 
-/**
- * Notifications admin response DTOs (round 24D) — OpenAPI
- * documentation of NotificationsAdminService. Documentation only.
- * Log subject/body/error are scrubbed on read (token/code query
- * values and claim tokens redacted) — see presentLog.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TS = '2026-12-18T00:00:00.000Z';
 

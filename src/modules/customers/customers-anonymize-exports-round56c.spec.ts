@@ -1,23 +1,3 @@
-/**
- * Round 56C: anonymize vs export files.
- *
- * The scrub previously touched ExportJob only to clear
- * identity-mentioning filters: a COMPLETED export file containing
- * the anonymized person's rows stayed downloadable for its full
- * 7-day life, and a RUNNING export holding pre-scrub rows
- * finalized a fresh downloadable file afterwards. An ExportJob
- * has no subject linkage, so which files contain the person is
- * unknowable without reading them (PDF text is
- * transliterated/truncated, a content search can miss) — the
- * core transaction now invalidates every not-yet-purged
- * PII-bearing export (EXPIRED + expiry now, fileUrl kept for the
- * purge) under an advisory lock shared with PII export
- * generation, and the files are deleted best-effort once the
- * core commits (failures keep the pointer for
- * exports.purge-expired). Payments exports carry no identity
- * columns and are excluded by the type predicate. Mocked
- * Prisma/storage — no DB.
- */
 import type { PrismaService } from '../../database/prisma.service';
 import { CustomersService } from './customers.service';
 

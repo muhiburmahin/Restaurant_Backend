@@ -1,5 +1,3 @@
-/** Shared public-content helpers: content URL/data validation and
- * signed newsletter confirm/unsubscribe tokens (round-11 split). */
 import { HttpStatus } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { ContentPageKey } from '@prisma/client';
@@ -12,18 +10,8 @@ export const PAGE_KEYS = Object.values(ContentPageKey);
 
 export const CONTENT_DATA_MAX_BYTES = 32 * 1024;
 
-/**
- * Guardrail cap for unpaginated public CMS lists (story/press/content
- * blocks): these are curated page sections (tens of rows), so 500 only
- * bounds a pathological table. Paginated endpoints (gallery/FAQ) use
- * ListQueryDto limits instead.
- */
 export const PUBLIC_CONTENT_CAP = 500;
 
-/**
- * URL fields in CMS content: https/http or site-relative only. Rejects
- * javascript:, data:, protocol-relative and control-character smuggling.
- */
 export function assertSafeContentUrl(value: unknown, field: string): void {
   if (value === undefined || value === null || value === '') return;
   if (typeof value !== 'string') throw bad(`${field} must be a URL string.`);

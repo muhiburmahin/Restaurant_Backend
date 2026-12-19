@@ -2,16 +2,6 @@ import { readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { formatBoundValue, formatCharBound } from './zod-helpers';
 
-/**
- * Round-30B guard: static schema-bound messages must stay in the
- * decided format — money (*Cents) in dollars with commas and two
- * decimals ("priceCents must be at most $10,000.00"), other numeric
- * and character bounds with thousands commas at >= 1000
- * ("sortOrder must be at most 1,000,000"). Regenerating a
- * *.validation.ts or adding a DTO mirror with a raw bound
- * ("must be at most 1000000") fails here instead of shipping.
- */
-
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const path = join(dir, entry);

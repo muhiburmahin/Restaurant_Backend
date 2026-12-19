@@ -21,11 +21,6 @@ import {
   sanitizeQueryForLog,
 } from '../../database/prisma.service';
 
-/**
- * Round 9 part 2: public menu/content/theme cache (TTL + ETag/304 +
- * invalidation on admin writes) and structured slow-query logging.
- */
-
 describe('PublicCacheService', () => {
   it('serves within TTL and expires after it', () => {
     const cache = new PublicCacheService();

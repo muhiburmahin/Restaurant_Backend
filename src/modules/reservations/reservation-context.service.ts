@@ -1,8 +1,3 @@
-/**
- * Reservation context service — loads the restaurant settings, hours and
- * tables needed before a booking decision, and locks rows so two guests
- * cannot take the same table.
- */
 import { HttpStatus } from '@nestjs/common';
 import type { Prisma, Reservation } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -37,15 +32,6 @@ import {
   type LocationContext,
 } from './reservations.types';
 
-/**
- * Shared booking context for reservations: location/policy loading,
- * service windows + slot resolution, occupancy / table assignment,
- * advisory + row locks, reminder scheduling and guest code+phone
- * verification. Internal collaborator of ReservationsService (the
- * facade constructs it); methods that take a client must be called
- * with the caller's transaction client so lock ordering and
- * in-transaction config reads are preserved exactly.
- */
 export class ReservationContextService {
   private readonly codeLimiter: CodeAttemptLimiter;
 

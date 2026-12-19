@@ -14,21 +14,6 @@ import {
 } from '../loyalty/loyalty-response.dto';
 import { CUSTOMER_SEGMENTS } from './customers.dto';
 
-/**
- * Customer response DTOs (round 23A) — OpenAPI documentation of the
- * exact shapes returned by CustomersAdmin / CustomersPreferences /
- * CustomersPrivacy. Documentation only. Enum values mirror
- * prisma/schema.prisma, reused from sibling DTO files where they
- * already exist. Profile / consent / loyalty-transaction rows are
- * returned verbatim (full Prisma rows, timestamps included).
- *
- * Data export is the one deliberate exception to field-for-field:
- * its ~20 collections are full rows of models owned by other
- * modules, so they are documented as arrays of row objects (the
- * selected-field collections name their fields) while the customer
- * block, counts and notes are typed exactly.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 
 export const CONSENT_TYPE_VALUES = [
@@ -216,12 +201,6 @@ export class UpdatedPreferencesResponseDto {
   @ApiProperty({ type: CustomerProfileResponseDto }) preferences!: CustomerProfileResponseDto;
 }
 
-/**
- * data of POST /admin/customers/:id/anonymize and …/delete (same
- * path). scrubbedCounts keys name each scrubbed collection; a
- * resumed run (core scrub already committed) reports the counts
- * from the resumed audit scrub only.
- */
 export class AnonymizeCustomerResponseDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
   @ApiProperty({ enum: [true], example: true }) anonymized!: true;

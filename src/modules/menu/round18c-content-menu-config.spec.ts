@@ -1,10 +1,3 @@
-/**
- * Round-18C adversarial: content/menu/config/reviews/careers/enquiries.
- * Each test pins a defect found by hunting edges the earlier rounds
- * missed (negative effective variant prices, empty auto-slugs, reserved
- * config keys, stale-read transitions, cache/confirm races, estimate
- * overflow, nested CMS URLs).
- */
 import { MenuAdminCatalogueCommands } from './menu-admin-catalogue.commands';
 import { MenuAdminOptionsCommands } from './menu-admin-options.commands';
 import { RestaurantConfigSettings } from '../restaurant-config/restaurant-config-settings';

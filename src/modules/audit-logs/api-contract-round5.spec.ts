@@ -1,11 +1,3 @@
-/**
- * Round-5 API-contract fixes (former test.todo gaps in
- * api-contract-round3.spec.ts): public loyalty rules, review helpful
- * votes with dedupe, public-menu server-side filters + quick-view,
- * dashboard time-series + alerts, and status-count facets on the
- * admin orders/reservations/menu-items lists. No DB, no HTTP server:
- * services run against in-memory Prisma fakes.
- */
 import { createHmac } from 'crypto';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import {

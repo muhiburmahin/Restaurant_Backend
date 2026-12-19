@@ -1,16 +1,3 @@
-/**
- * Round 49C: order-refund backfill sweep fairness.
- *
- * Pre-49C the candidate cap (50) was the whole scan window: if
- * the 50 oldest cancelled/refund-flagged orders were all blocked
- * (live or DEAD_LETTER refund event) or provider-PENDING-covered,
- * newer eligible orders were never reached (47C residual). The
- * sweep now keyset-pages oldest-first in 50-row pages until the
- * enqueue cap (10) fills, the pool is exhausted, or the scan cap
- * (500 candidates) is reached. The fake below implements the
- * where/keyset/take semantics the service relies on, so paging
- * past blocked rows is proven, not mocked into existence.
- */
 import { Logger } from '@nestjs/common';
 import {
   ORDER_REFUND_BACKFILL_CANDIDATE_CAP,

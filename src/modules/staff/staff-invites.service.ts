@@ -1,7 +1,3 @@
-/**
- * Staff invites service — invites new staff by email and lets them accept
- * the invite and set up their account.
- */
 import { HttpStatus, type Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { restaurantName } from '../../config/brand';
@@ -27,34 +23,9 @@ import {
 } from './staff-roles';
 import { StaffContextService } from './staff-context.service';
 
-/**
- * Round 42B handler-timeout alignment. Unlike notifications
- * (round 41B) and gift cards, a failed invite mail creates NO
- * flush/resend retry row: the only durable retry is the outbox
- * event itself (5 attempts, 1m/2m/4m/8m backoff, token retained
- * in the payload until stripInviteToken runs after a successful
- * send). Capping the handler path to one SMTP attempt would cut
- * total tries from 15 to 5 and shorten SMTP-outage tolerance
- * for no benefit — a single email's full 3-attempt worst case
- * fits every budget once the handler timeout covers it:
- * EMAIL_SEND_WORST_CASE_MS (~121s) + 30s DB margin (pending
- * lookup + token strip) = ~151s, inside the outbox deliver
- * budget (claim stale 10m - 1m), with the 5m outbox stage cap
- * + 151s overshoot still inside the 8m tick budget, and far
- * inside the 10m claim stale window so the drainer no longer
- * abandons the handler mid-send at the default 30s and
- * redelivers alongside the still-running original. (That
- * duplicate was benign — same token, pending check, strip on
- * success — but it burned outbox attempts.) So: keep the full
- * attempt budget, register the explicit timeout.
- */
 export const STAFF_INVITE_HANDLER_TIMEOUT_MS =
   EMAIL_SEND_WORST_CASE_MS + 30_000;
 
-/**
- * Staff invitations: invite/resend/validate/accept and the outbox
- * invite-mail delivery. Composed by StaffService.
- */
 export class StaffInvitesService {
   constructor(
     private readonly prisma: PrismaService,
@@ -65,22 +36,6 @@ export class StaffInvitesService {
     private readonly logger: Logger,
   ) {}
 
-  /**
-   * Round 56B: DB-clock authority for the invite lifecycle.
-   * expiresAt was stamped on the inviting instance's clock,
-   * judged at delivery/expiry-job time on the DB-anchored clock
-   * (54B), and judged again at validate/accept on the accepting
-   * instance's clock — three estimates of one instant. Skew
-   * could therefore accept an invite already past expiry in
-   * the DB domain (instance behind, expiry job not yet ticked)
-   * or reject one still live there (instance ahead). Creation,
-   * validate and the accept CAS now all read DB now() — inside
-   * the transaction where one exists, so PG now() is the
-   * transaction timestamp the writes commit under. A missing
-   * $queryRaw / invalid dbNow is a spec double only (the Prisma
-   * client always provides it; same fallback as the jobs tick);
-   * a query failure propagates and fails closed.
-   */
   private async dbNow(client: {
     $queryRaw?: unknown;
   }): Promise<Date> {
@@ -98,38 +53,14 @@ export class StaffInvitesService {
   }
 
   // ------------------------------------------------------------ invite mail
-  /**
-   * Outbox handler: the ONLY place the plaintext set-password token is
-   * read back. It goes into the email body and is then stripped from the
-   * stored outbox payload, so a delivered invite leaves no usable token
-   * at rest. Never logged here (EmailService stub-logs bodies only
-   * outside production, same as password-reset mail).
-   */
   async deliverInvite(
     eventId: string,
     payload: unknown,
-    // Round 54B: advancing DB-anchored now from the outbox
-    // handler context (OutboxHandler.nowAt, round 53B); the
-    // pending-invite expiry predicate below reads it. Direct
-    // callers (specs) omit it and keep the instance clock.
     nowAt?: () => Date,
-    // Round 55B: the drain passes the event aggregate (the User
-    // the invite transaction created/promoted; both creation
-    // sites set aggregateId = userId). When present it is the
-    // authority: payload userId/email/firstName are ignored, so
-    // a poisoned payload cannot redirect the set-password token
-    // — a staff-account credential — to another mailbox, and the
-    // pending Invitation must belong to that user's email.
-    // Direct callers (specs) omit it and keep the legacy payload
-    // contract below.
     aggregateUserId?: string,
   ): Promise<void> {
     const p = (payload ?? {}) as Record<string, unknown>;
     const token = typeof p.token === 'string' ? p.token : '';
-    // Round 53C: creation payloads no longer carry email/firstName;
-    // derive them from the User row. The token cannot derive:
-    // Invitation stores only its hash, so it stays payload
-    // linkage by design, bound to the aggregate user here.
     let to = aggregateUserId
       ? ''
       : typeof p.email === 'string' ? p.email : '';

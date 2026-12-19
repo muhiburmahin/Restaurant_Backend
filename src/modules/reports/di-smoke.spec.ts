@@ -6,17 +6,17 @@ import { EmailService } from '../../integrations/email/email.service';
 import { SmsService } from '../../integrations/sms/sms.service';
 import { StorageService } from '../../integrations/storage/storage.service';
 import { StripeService } from '../../integrations/stripe/stripe.service';
-import { GiftCardsModule } from '../gift-cards/gift-cards.controller';
-import { LoyaltyModule } from '../loyalty/loyalty.service';
+import { GiftCardsModule } from '../gift-cards/gift-cards.module';
+import { LoyaltyModule } from '../loyalty/loyalty.module';
 import { EnquiriesModule } from '../enquiries/enquiries.module';
 import { EventsModule } from '../events/events.service';
-import { ReviewsModule } from '../reviews/reviews.service';
-import { CareersModule } from '../careers/careers.service';
+import { ReviewsModule } from '../reviews/reviews.module';
+import { CareersModule } from '../careers/careers.module';
 import { NotificationsModule } from '../notifications/notifications.service';
-import { DashboardModule } from '../dashboard/dashboard.service';
-import { ReportsModule } from './reports.service';
-import { ExportsModule } from '../exports/exports.service';
-import { CustomersModule } from '../customers/customers.service';
+import { DashboardModule } from '../dashboard/dashboard.module';
+import { ReportsModule } from './reports.module';
+import { ExportsModule } from '../exports/exports.module';
+import { CustomersModule } from '../customers/customers.module';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 
 @Global()

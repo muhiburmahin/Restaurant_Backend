@@ -272,14 +272,6 @@ export class OrderStatusDto {
   driverName?: string;
 }
 
-/**
- * Order response DTOs (round 22B) — OpenAPI documentation of the exact
- * shapes returned by orders-checkout.commands.ts (quote/create/retry)
- * and OrdersPricingPresenter.serialize (create + guest track).
- * Documentation only. Enum values mirror prisma/schema.prisma
- * (OrderType / OrderStatus / PromoType); PaymentStatus values are
- * reused from payments.dto.ts.
- */
 export const ORDER_TYPE_VALUES = ['PICKUP', 'DELIVERY'] as const;
 export const ORDER_STATUS_VALUES = [
   'NEW', 'ACCEPTED', 'PREPARING', 'READY',
@@ -307,11 +299,6 @@ export class OrderItemResponseDto {
   @ApiProperty({ type: [OrderItemModifierResponseDto] }) modifiers!: OrderItemModifierResponseDto[];
 }
 
-/**
- * Guest order view (serialize with admin=false): phone/email masked,
- * pickupCode only once visible for the status. Same shape is the
- * track response and the base of the create response.
- */
 export class OrderResponseDto {
   @ApiProperty({ example: 'clx1a2b3c0000abcd1234efgh' }) id!: string;
   @ApiProperty({ example: 'EO-ORD-1001-X7K2', description: 'Human reference; with the phone it keys guest tracking' }) code!: string;
@@ -355,12 +342,6 @@ export class OrderResponseDto {
   @ApiProperty({ type: 'integer', example: 1 }) version!: number;
 }
 
-/**
- * data of POST /public/orders: the guest order view plus the card
- * intent. payment is the FULL PaymentIntentResponseDto shape, or
- * null for pay-at-pickup / zero-total / intent creation failure
- * (then paymentError explains and paymentStatus is FAILED).
- */
 export class CreateOrderResponseDto extends OrderResponseDto {
   @ApiProperty({ type: PaymentIntentResponseDto, nullable: true })
   payment!: PaymentIntentResponseDto | null;
@@ -420,12 +401,6 @@ export class QuoteDeliveryResponseDto {
   @ApiProperty({ type: 'integer', nullable: true, example: null, description: 'Null for pickup' }) etaMinutes!: number | null;
 }
 
-/**
- * data of POST /public/orders/quote: priced lines + the full
- * PricingBreakdown spread flat, then promo/giftCard/loyalty blocks.
- * promoNotApplied is present ONLY when a submitted promo granted
- * nothing (key absent otherwise).
- */
 export class QuoteOrderResponseDto {
   @ApiProperty({ enum: ORDER_TYPE_VALUES, example: 'PICKUP' }) type!: (typeof ORDER_TYPE_VALUES)[number];
   @ApiProperty({ example: 'usd' }) currency!: string;
@@ -458,17 +433,6 @@ export class QuoteOrderResponseDto {
   stackingOrder!: string[];
 }
 
-/**
- * Admin order response DTOs (round 24A) — OpenAPI documentation of
- * OrdersQueries.list/getAdmin and OrdersLifecycleCommands.changeStatus
- * (incl. the CANCELLED branch and the dedicated admin-cancel route,
- * which both run cancelOrder). Documentation only.
- * Admin rows are serialize(order, admin=true): identical fields to
- * the guest OrderResponseDto, but guestPhone/guestEmail are unmasked
- * and pickupCode is always the stored value. Enum values mirror
- * prisma/schema.prisma (PaymentProvider / RefundStatus);
- * PaymentPurpose/PaymentStatus are reused from payments.dto.ts.
- */
 export const ORDER_PAYMENT_PROVIDER_VALUES = [
   'STRIPE', 'CASH', 'CARD_AT_COUNTER', 'GIFT_CARD', 'LOYALTY_POINTS', 'STUB_DEMO',
 ] as const;
@@ -486,11 +450,6 @@ export class AdminOrderResponseDto extends OrderResponseDto {
   declare pickupCode: string | null;
 }
 
-/**
- * statusCounts facet of GET /admin/orders: every OrderStatus key is
- * always present (zero-filled), scoped to the type/search filters
- * but NOT the status filter.
- */
 export class OrderStatusCountsDto {
   @ApiProperty({ type: 'integer', example: 3 }) NEW!: number;
   @ApiProperty({ type: 'integer', example: 2 }) ACCEPTED!: number;
@@ -524,11 +483,6 @@ export class AdminOrderPaymentRefundDto {
   @ApiProperty({ type: 'string', format: 'date-time' }) updatedAt!: string;
 }
 
-/**
- * Payment row on the admin order detail (presentPayment: full Payment
- * row minus providerMeta; attempts are not loaded on this route, so
- * there is no attempts key).
- */
 export class AdminOrderPaymentDto {
   @ApiProperty({ example: 'clx1a2b3c0000abcd1234efgh' }) id!: string;
   @ApiProperty({ enum: PAYMENT_PURPOSE_VALUES, example: 'ORDER' }) purpose!: (typeof PAYMENT_PURPOSE_VALUES)[number];
@@ -563,11 +517,6 @@ export class OrderRefundResultDto {
   @ApiPropertyOptional({ description: 'Present only when the refund carries a note (e.g. stub mode, idempotent replay)' }) note?: string;
 }
 
-/**
- * data of POST /admin/orders/:id/status. Non-cancel transitions
- * return the plain admin order view; a CANCELLED transition runs the
- * cancel path and additionally carries refunds (key absent otherwise).
- */
 export class AdminOrderStatusResponseDto extends AdminOrderResponseDto {
   @ApiPropertyOptional({ type: [OrderRefundResultDto], description: 'Present only on a CANCELLED transition: card refunds attempted inline (empty when nothing was captured or every refund failed)' })
   refunds?: OrderRefundResultDto[];
@@ -575,28 +524,12 @@ export class AdminOrderStatusResponseDto extends AdminOrderResponseDto {
   refundPending?: boolean;
 }
 
-/**
- * data of POST /admin/orders/:id/cancel: admin order view plus the
- * card refunds attempted inline (always present, possibly empty).
- */
 export class AdminCancelOrderResponseDto extends AdminOrderResponseDto {
   @ApiProperty({ type: [OrderRefundResultDto] }) refunds!: OrderRefundResultDto[];
   @ApiProperty({ example: false, description: 'True when a refund slice failed or is still pending at the provider (round 44C)' })
   refundPending!: boolean;
 }
 
-/**
- * Guest cancel + reorder response DTOs (round 25A) — OpenAPI
- * documentation of OrdersLifecycleCommands.cancelByCode (shared
- * cancelOrder with admin=false) and OrdersQueries.reorder.
- * Documentation only.
- */
-
-/**
- * data of POST /public/orders/:code/cancel: the guest order view
- * (status CANCELLED, phone/email masked) plus the card refunds
- * attempted inline (always present, possibly empty).
- */
 export class GuestCancelOrderResponseDto extends OrderResponseDto {
   @ApiProperty({ type: [OrderRefundResultDto], description: 'Card refunds attempted inline (empty when nothing was captured or every refund failed)' })
   refunds!: OrderRefundResultDto[];

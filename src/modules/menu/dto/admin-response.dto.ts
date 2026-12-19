@@ -12,20 +12,6 @@ import {
 } from './public-response.dto';
 import { ReorderEntryDto } from './reorder.dto';
 
-/**
- * Admin menu response DTOs (round 24B) — OpenAPI documentation of the
- * exact shapes returned by MenuAdminCatalogueCommands /
- * MenuAdminOptionsCommands. Documentation only; nothing here runs at
- * request time.
- *
- * Admin reads/writes return full Prisma rows (draft/hidden/archived
- * status, cost price, version, deletedAt and timestamps included),
- * unlike the public projection. Where the admin shape is identical to
- * the public one the public DTO is reused (modifier options,
- * availability schedules). Nullable means the key is always present
- * with a null value.
- */
-
 /** Every MenuItemStatus, including admin-only HIDDEN / ARCHIVED. */
 export const MENU_ITEM_STATUS_VALUES = ['LIVE', 'SOLD_OUT', 'HIDDEN', 'ARCHIVED'] as const;
 

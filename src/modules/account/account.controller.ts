@@ -39,11 +39,6 @@ import {
   accountReservationsQuerySchema,
 } from './account.validation';
 
-/**
- * My Account bookings/orders (design screen 20). Every route is
- * own-account only: the service matches rows by the caller's userId,
- * so another account's id reads as 404.
- */
 @ApiTags('account')
 @ApiBearerAuth()
 @ApiErrorEnvelopeResponses()
@@ -58,9 +53,6 @@ export class AccountController {
     summary:
       'Own reservations, paginated (?scope=upcoming|past|all, default upcoming; ?status=, ?page=&limit=)',
   })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 20 })
   @ApiQuery({ name: 'search', required: false, example: 'EO-RES-1001' })

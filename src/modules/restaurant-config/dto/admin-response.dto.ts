@@ -2,19 +2,6 @@ import { ApiProperty } from '@nestjs/swagger';
 import { PageMetaDto } from '../../public-content/public-content-response.dto';
 import { FEE_TYPE_VALUES } from './public-response.dto';
 
-/**
- * Admin restaurant-config response DTOs (round 24B) — OpenAPI
- * documentation of the exact shapes returned by the
- * RestaurantConfigSettings / Hours / Policies / Tables collaborators.
- * Documentation only; nothing here runs at request time.
- *
- * Admin reads/writes return full Prisma rows (inactive and
- * soft-deleted markers, internal fee/tax fields and timestamps
- * included), unlike the public restaurant projection. Nullable means
- * the key is always present with a null value. SpecialDate.date is
- * presented as YYYY-MM-DD (presentSpecialDate), not a datetime.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TIMESTAMP_EXAMPLE = '2026-12-18T00:00:00.000Z';
 

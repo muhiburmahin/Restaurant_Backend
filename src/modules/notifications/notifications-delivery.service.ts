@@ -1,7 +1,3 @@
-/**
- * Notifications delivery service — decides if a message may be sent
- * (consent, quiet hours) and sends email/SMS, logging every attempt.
- */
 import { Logger } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
@@ -21,25 +17,8 @@ import {
   SmsService,
 } from '../../integrations/sms/sms.service';
 
-/**
- * Automatic delivery retries (round 12): a transient provider failure
- * (SMTP down, SMS 5xx) used to log FAILED and stop — the outbox event
- * was marked SENT, so the notification was lost until an admin noticed
- * and manually retried. Now it is logged QUEUED with a `retry:<n>:`
- * marker in `error` and the flush-queued job re-sends it (consent and
- * quiet hours rechecked), up to MAX_DELIVERY_ATTEMPTS, then FAILED for
- * the existing admin retry. Definitive failures still log FAILED at
- * once. The stored subject/body make every retry exact.
- */
 export const MAX_DELIVERY_ATTEMPTS = 8;
 
-/**
- * Round 19B retry backoff: the flush job ticks every ~60s, so
- * without a not-before stamp all 8 attempts burned in ~8 minutes
- * of provider outage and the message FAILED long before a typical
- * SMTP/Twilio incident cleared. 1m doubling, capped at 30m
- * (~91 minutes of coverage across the 8 attempts).
- */
 export function retryBackoffMs(attempts: number): number {
   return Math.min(2 ** Math.max(0, attempts - 1), 30) * 60_000;
 }
@@ -50,16 +29,6 @@ export function retryMarker(
   marketing = false,
   opts: { internal?: boolean; now?: number } = {},
 ): string {
-  // Round 16: the marketing flag rides in the marker. A transiently
-  // failed marketing send otherwise lost it, so the flush rechecked
-  // consent as transactional and ignored quiet hours. Round 19B:
-  // the internal flag and the backoff not-before stamp ride along
-  // too (a transiently failed staff alert otherwise hit the guest
-  // consent recheck at flush). Format:
-  // retry:<attempts>:<flags>:<notBeforeEpochMs>:<message>
-  // flags is '', 'marketing', 'internal' or 'marketing+internal'.
-  // Legacy markers (retry:<n>:<message>, retry:<n>:marketing:<msg>)
-  // still parse below and are due immediately.
   const flags = [
     ...(marketing ? ['marketing'] : []),
     ...(opts.internal ? ['internal'] : []),

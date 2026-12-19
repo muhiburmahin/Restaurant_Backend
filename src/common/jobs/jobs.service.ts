@@ -13,16 +13,6 @@ import type { Env } from '../../config/env.schema';
 const ADVISORY_LOCK_KEY = 727001;
 /** Hard cap per registered job so one stuck job cannot stall the tick. */
 export const JOB_TIMEOUT_MS = 5 * 60 * 1000;
-/**
- * Whole-tick budget (round-6). The advisory lock is transaction-scoped:
- * if the tick outlives the lock transaction's timeout, Postgres aborts
- * it, the lock is released, and another instance can start an
- * overlapping tick while this one is still running. Worst case before
- * this budget: outbox 50 events x 30s handler timeout = 25 minutes.
- * So claiming/starting work stops at the budget, per-job timeouts are
- * clamped to the remaining budget, and the lock transaction timeout
- * sits safely above it.
- */
 export const TICK_BUDGET_MS = 8 * 60 * 1000;
 const LOCK_TX_TIMEOUT_MS = 10 * 60 * 1000;
 /** Shutdown waits at most this long for an in-flight tick to finish. */
@@ -31,97 +21,23 @@ const SHUTDOWN_TICK_WAIT_MS = 20_000;
 const AUTH_SESSION_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 /** SENT outbox rows (payloads carry guest PII / invite tokens) purge. */
 export const OUTBOX_SENT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-/**
- * Terminal-row retention (round 46C retention audit). All four
- * windows below are 90d, deliberately the longest defensible
- * precedent already in code: the notification dedupe-proof TTL
- * (DEDUPE_TTL_MS, notifications-delivery) that covers an admin
- * dead-letter retry long after the 30d SENT-outbox purge. Each
- * window therefore outlives every consumer lookback that touches
- * its table: dedupe claims (90d), refund reconciliation (30d
- * payment window + 24h alert throttle, payments-reconciliation),
- * outbox SENT correlation (30d), export file expiry (7d). Nothing
- * shorter is justified by an existing constant, so nothing shorter
- * is used. Rows a consumer can still act on are excluded by status,
- * not just age (see each task): QUEUED/FAILED notification logs
- * (flush claim / admin retry), export rows still pointing at a
- * file (the purge job needs the pointer), PENDING/ACCEPTED
- * invitations (live invite / staff provenance).
- */
 export const NOTIFICATION_LOG_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 export const EXPORT_JOB_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 export const INVITATION_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 export const STAFF_INVITE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
-/** First tick after boot: due reminders/holds must not wait a full
- * (possibly 1h) interval after a deploy/restart (round 15). */
 const INITIAL_TICK_DELAY_MS = 1_000;
 /** Dead letters already in the table re-warn at most this often. */
 const DEAD_LETTER_WARN_INTERVAL_MS = 60 * 60 * 1000;
-/**
- * Cleanup batching (round 38B). cleanupExpired was ONE unbounded
- * transaction of 11 deleteMany/updateMany statements: after downtime
- * or a token/idempotency surge it could lock/delete an arbitrary
- * number of rows in a single statement and hold row locks for the
- * whole tick. Now each table is drained in id batches (Prisma
- * deleteMany/updateMany have no LIMIT, so: select ids with `take`,
- * then apply by id with the eligibility predicate re-checked), each
- * batch its own short statement/transaction, capped per table per
- * tick so a backlog drains over successive ticks instead of stalling
- * one. 500 matches the exports/careers purge batch size. Worst case
- * per tick: 15 tasks x 10 batches x 500 = 75,000 rows, and cleanup
- * additionally stops starting batches at its deadline (the smaller
- * of the remaining tick budget and the per-job timeout, set by the
- * tick) so domain jobs keep their share of the tick.
- */
 export const CLEANUP_BATCH_SIZE = 500;
 export const CLEANUP_MAX_BATCHES_PER_TABLE = 10;
-/**
- * Clock-skew warning threshold (round 40C). Domain-job expiry and
- * scheduled-time decisions now use a DB-anchored `now` (see tick()),
- * matching the outbox claim clock; this threshold only decides when
- * the instance-vs-DB divergence itself is worth an operator warning.
- * 5s is far above NTP-disciplined drift (<1s) and far below every
- * expiry TTL the jobs enforce (minutes), so a warning means a real
- * clock fault, not noise. Re-warned at most hourly, like dead letters.
- */
 export const CLOCK_SKEW_WARN_MS = 5_000;
 const CLOCK_SKEW_WARN_INTERVAL_MS = 60 * 60 * 1000;
 /** Name of the built-in cleanup stage in the rotated stage list. */
 const CLEANUP_STAGE_NAME = 'cleanup.expired';
 /** Name of the built-in outbox stage (runs first, not rotated). */
 const OUTBOX_STAGE_NAME = 'outbox.drain';
-/**
- * Staleness overshoot allowance (round 56C). The longest handler
- * timeout is 120s (notification handlers, round 41B): an outbox
- * event claimed just before the drain deadline can legitimately
- * finish that long after it, and a domain job with a long internal
- * budget (payments reconcile / orders expire-unpaid, 209s) runs
- * inside the 5m job cap within the tick. The threshold floor below
- * must cover both so a job legitimately mid-long-tick never reads
- * stale.
- */
 export const STALE_OVERSHOOT_SECONDS = 120;
 
-/**
- * Round 56C: seconds without a success after which the tick (and
- * each job/stage) reads stale in JobsStatus. Formula:
- * max(3 x interval, interval + tick budget + overshoot).
- * - 3 intervals is the normal alert bound (two missed ticks of
- *   slack for deploys / a locked-out stretch).
- * - The floor covers the legitimate worst case at the default 60s
- *   interval: next tick starts up to one interval after the last
- *   success and may run the full 8m tick budget (capped 5m outbox
- *   drain + 120s handler overshoot, 209s reconcile-class jobs
- *   inside their 5m cap), so anything tighter would flag a healthy
- *   long tick. At 60s the threshold is 660s; the 3x term only binds
- *   once the interval exceeds ~5 minutes.
- * Stale means overdue against this bound, not proven broken: under
- * sustained load the fairness rotation (round 40C) can legitimately
- * start a given job only once per N ticks, and a locked-out
- * instance never succeeds while another instance runs the jobs
- * (per-process status — alert on ALL instances stale, as with
- * lastSuccessfulTickFinishedAt).
- */
 export function staleThresholdSeconds(
   intervalSeconds: number,
   tickBudgetMs: number = TICK_BUDGET_MS,

@@ -1,19 +1,3 @@
-/**
- * Round 33C fresh-eyes security re-audit — defects found and fixed:
- *  1. events / gift-card-design / enquiry-suite imageUrl had no scheme
- *     check (menu, CMS content and profile URLs got one in round 18C):
- *     a staff account with events.manage / gift_cards.manage /
- *     enquiries.update could store a javascript:/data: URL that is then
- *     served in the public catalogue payloads.
- *  2. Career resume filenames kept control/bidi characters: the raw
- *     applicant-supplied name was stored and later interpolated into
- *     the admin download Content-Disposition (extension spoofing via
- *     U+202E, the exact hole round 17B closed for media uploads).
- *  3. enquiries.config (estimator rates + internal SLA) could ride in
- *     the public restaurant settings map if its row was flipped
- *     isPublic before round 18C reserved the key; the dedicated writer
- *     never resets isPublic on update.
- */
 import { isSafeImageUrl } from './security.util';
 import { upsertEventSchema, updateEventSchema } from '../../modules/events/events.validation';
 import {

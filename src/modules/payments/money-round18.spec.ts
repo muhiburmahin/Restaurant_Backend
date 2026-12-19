@@ -1,20 +1,3 @@
-/**
- * Round 18B money residuals (payments):
- *  1. webhook amount/currency/intent mismatch rejections were acked
- *     log-only — mismatched real money must leave an admin-visible
- *     audit alert (distinct action), while benign lifecycle rejections
- *     (pending refund, warning dispute) must not alert;
- *  3. dispute won / funds reinstated must at least alert for manual
- *     reconciliation (automatic reversal needs dispute-state schema);
- *  4. charge.refunded amount_refunded may include a still-pending
- *     refund — when the charge carries a complete refunds list, only
- *     succeeded refunds count; a refund that fails after being recorded
- *     SUCCEEDED must alert;
- *  5. a FAILED refund retry key must stay usable after an intervening
- *     partial refund shrinks the remaining balance below its amount,
- *     and a provider refund returned pending/failed must not be
- *     recorded SUCCEEDED.
- */
 import Stripe from 'stripe';
 import { PaymentsService } from './payments.service';
 import { refundTargetTotalCents } from './webhook-logic';
@@ -87,7 +70,6 @@ describe('round18 webhook mismatch audit alert', () => {
     });
     expect(JSON.stringify(data.after)).toContain('4000');
     expect(JSON.stringify(data.after)).toContain('5000');
-    // Round 19: staff alert email enqueued atomically with the audit.
     expect(enqueue).toHaveBeenCalledTimes(1);
     expect(enqueue.mock.calls[0]![1]).toMatchObject({
       aggregateType: 'Payment',

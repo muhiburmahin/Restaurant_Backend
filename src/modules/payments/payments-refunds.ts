@@ -10,19 +10,7 @@ import { writeAudit } from '../audit-logs/shared.util';
 import { CAPTURED_STATUSES, PaymentsCollaborator, presentRefund } from './payments-shared';
 import { formatCents } from '../../common/utils/money.util';
 
-/**
- * Refunds: provider refund/chargeback sync (monotonic, row-locked) and
- * the admin refund path (scoped idempotency keys, ledger rows), plus the
- * admin refund query. Moved verbatim from PaymentsService (round-10
- * split); syncRefundFromProvider is public only so the webhook
- * collaborator can reach it through the ports.
- */
 export class PaymentsRefunds extends PaymentsCollaborator {
-  /**
-   * Provider refund/chargeback sync: monotonic (never un-refunds),
-   * writes refund ledger rows for the delta, and notifies gift-cards
-   * on both refund paths (admin refund() and provider sync).
-   */
   async syncRefundFromProvider(
     payment: Payment,
     obj: Record<string, unknown>,
@@ -520,7 +508,6 @@ export class PaymentsRefunds extends PaymentsCollaborator {
             : {}),
     };
   }
-
 
   /**
    * Round 39B: the one PENDING -> SUCCEEDED refund finalization,

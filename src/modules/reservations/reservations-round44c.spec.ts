@@ -1,19 +1,3 @@
-/**
- * Round 44C: HTTP inline deposit-refund bound.
- *
- * Guest/admin cancel, modify and admin no-show attempted the
- * deposit refund inline with NO budget: an unbounded slice loop
- * (one refunds.create per captured deposit payment, each up to
- * 61s) behind the default 60s request timeout, so the caller
- * could 504 mid-refund with no idea whether the cancel or the
- * money had landed. The refund event is already enqueued on
- * the outbox inside the business transaction, so the inline
- * attempt is now bounded by HTTP_INLINE_REFUND_BUDGET_MS
- * (first slice always starts; later slices only inside the
- * budget), a deferred remainder rides a fresh copy of the same
- * event, and attemptDepositRefund reports refundPending
- * honestly — including a slice the provider left PENDING.
- */
 import { Logger } from '@nestjs/common';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -41,9 +25,6 @@ describe('round44C HTTP inline refund budget arithmetic', () => {
     expect(HTTP_INLINE_REFUND_BUDGET_MS).toBe(10_000);
     expect(HTTP_INLINE_REFUND_BUDGET_MS)
       .toBeLessThan(DEPOSIT_REFUND_INLINE_BUDGET_MS);
-    // Handler timeout accounting (round 43B) is unchanged: the
-    // outbox delivery that finishes a deferred remainder still
-    // gets its full slice budget + one slice + DB margin.
     expect(DEPOSIT_REFUND_HANDLER_TIMEOUT_MS).toBe(
       DEPOSIT_REFUND_INLINE_BUDGET_MS + STRIPE_CALL_WORST_CASE_MS + 30_000,
     );

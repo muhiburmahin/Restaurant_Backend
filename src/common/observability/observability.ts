@@ -28,19 +28,6 @@ import { JobsService } from '../jobs/jobs.service';
 import { OutboxService } from '../outbox/outbox.service';
 import type { Env } from '../../config/env.schema';
 
-/**
- * Minimal in-process metrics (optional-ready for prom-client later):
- * request counts by status class + error counts by code.
- *
- * Accuracy notes (round-6): counters are per-process and reset on
- * restart — the snapshot says so (`scope: 'process'`, `instanceId`) so
- * nobody sums two instances or reads a restart as traffic dropping to
- * zero. HTTP counting is exactly-once per request across the logging
- * interceptor and the exception filter (guard/404 errors never reach
- * the interceptor; handler errors reach both) via markHttpCounted.
- * Durable operational state (outbox counts incl. dead letters, jobs
- * status) is read from the database / jobs service at request time.
- */
 @Injectable()
 export class MetricsService {
   private readonly counters = new Map<string, number>();
@@ -64,13 +51,6 @@ export class MetricsService {
 
 const HTTP_COUNTED = Symbol.for('ember-oak.http-counted');
 
-/**
- * Exactly-once HTTP metric: returns true the first time it is called
- * for a request, false afterwards. The exception filter (guard errors,
- * 404s, handler errors) and the logging interceptor (successes, client
- * aborts) both call this before incrementing, so every response is
- * counted once and none is missed.
- */
 export function markHttpCounted(request: object): boolean {
   const record = request as Record<symbol, unknown>;
   if (record[HTTP_COUNTED]) return false;
@@ -78,11 +58,6 @@ export function markHttpCounted(request: object): boolean {
   return true;
 }
 
-/**
- * Error-tracking hook: off by default; when SENTRY_DSN is set, 5xx errors
- * are captured here (wire the Sentry SDK in this one place later).
- * Never sends secrets/PII — payloads are redacted first.
- */
 @Injectable()
 export class ErrorTrackingService {
   private readonly logger = new Logger(ErrorTrackingService.name);
@@ -101,13 +76,6 @@ export class ErrorTrackingService {
   }
 }
 
-/**
- * Admin operations surface. Permission: settings.manage (OWNER/ADMIN
- * only in the seeded roles). Metrics and dead letters expose error
- * codes, event types and aggregate ids, and retry re-queues payment /
- * notification side-effects — that is platform administration, not
- * reporting, so reports.read (which MANAGER holds) was too broad.
- */
 @ApiTags('admin')
 @ApiBearerAuth()
 @ApiErrorEnvelopeResponses()
@@ -151,9 +119,6 @@ export class MetricsController {
   @ApiOperation({
     summary: 'List dead-lettered outbox events (payloads withheld)',
   })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiQuery({ name: 'limit', required: false, example: '50' })
   async listDeadLetters(
     @Query('limit') limit?: string,

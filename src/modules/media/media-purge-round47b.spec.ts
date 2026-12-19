@@ -1,16 +1,3 @@
-/**
- * Round 47B: UploadAsset file-delete retry / orphan sweep.
- *
- * Before this round a soft-deleted asset whose file removal failed
- * (or that privacy anonymize soft-deleted without touching the file)
- * kept its file forever: the row was the only publicId pointer and
- * nothing retried. The sweep retries file deletion for explicitly
- * soft-deleted rows past a 24h grace (careers resume-orphan TTL
- * precedent) and hard-deletes the row only once the file is
- * confirmed gone, mirroring the careers/exports purge order. Live /
- * "unattached" rows are never swept — references are URL strings
- * copied into content, so unattached is unprovable.
- */
 import { Logger } from '@nestjs/common';
 import {
   MEDIA_DELETED_ASSET_GRACE_MS,

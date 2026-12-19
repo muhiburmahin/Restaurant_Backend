@@ -1,24 +1,5 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 
-/**
- * Optional-auth for public order routes.
- *
- * The global AuthGuard skips @Public() routes entirely, so request.user
- * is never populated on the guest quote/checkout endpoints. Loyalty
- * redemption nevertheless requires an authenticated account owner, so
- * the orders module verifies the Bearer access token itself.
- *
- * Signature + expiry alone are NOT enough (round-4 fix): a token minted
- * before a password change, or belonging to a since-suspended /
- * deactivated / deleted account, must not spend loyalty points just
- * because AuthGuard never ran on this route. resolveOptionalAuthUserId
- * therefore mirrors AuthGuard's account checks — pwdAt stamp equality,
- * suspension, deactivation, invited-not-accepted, deletion —
- * against a fresh user lookup.
- * Anything that fails resolves to null (treated as a guest, never as
- * the claimed userId), so guest checkout keeps working with a stale
- * token in the header; only points redemption then refuses.
- */
 export interface AccessTokenClaims {
   userId: string;
   /** Millisecond passwordChangedAt stamp at issuance, when present. */

@@ -22,28 +22,9 @@ import {
 import type { RequestWithUser } from '../utils/authenticated-user.util';
 
 export const IDEMPOTENT_SCOPE_KEY = 'idempotentScope';
-/**
- * Mark an unsafe POST as idempotent, e.g. @Idempotent('orders.create').
- * Clients send `Idempotency-Key: <uuid>`; a replay with the same key +
- * same body returns the original response instead of re-executing.
- * Same key + different body = 409 IDEMPOTENCY_CONFLICT.
- * Records are actor-bound: the scope embeds the authenticated user id (or
- * a guest marker), so one actor can never replay another actor's response.
- * Round-11: the scope also embeds method + path. Two idempotent routes
- * carry a path param (POST admin/payments/:id/refund, POST
- * events/:id/bookings); without the path, the same key + same body
- * against a different payment/event replayed the first response and
- * silently never executed the second operation.
- */
 export const Idempotent = (scope: string): MethodDecorator =>
   applyDecorators(
     SetMetadata(IDEMPOTENT_SCOPE_KEY, scope),
-    // Round 21A: declare the header in OpenAPI on every @Idempotent
-    // route (previously only the two manual gift-card routes declared
-    // it, so generated clients could not send it anywhere else).
-    // Optional: IdempotencyInterceptor passes through when the header
-    // is absent — the key only adds replay protection, it is never
-    // required. Pattern mirrors header-validation.ts exactly.
     ApiHeader({
       name: 'Idempotency-Key',
       required: false,
@@ -62,14 +43,6 @@ export const Idempotent = (scope: string): MethodDecorator =>
     }),
   );
 
-/**
- * Canonical JSON stringify (round2-C13): object keys are sorted
- * recursively so the same JSON body serialized with a different key
- * order hashes identically — a legitimate retry must replay, not 409.
- * Array order is significant and preserved. Mirrors JSON.stringify
- * semantics for undefined/function/symbol values (dropped in objects,
- * null in arrays), non-finite numbers (null) and toJSON() (e.g. Date).
- */
 export const MAX_BODY_DEPTH = 32;
 
 export function canonicalStringify(value: unknown, depth = 0): string {
@@ -230,11 +203,6 @@ export class IdempotencyInterceptor implements NestInterceptor {
     );
   }
 
-  /**
-   * Insert-first claim: exactly one concurrent request wins the unique
-   * (scope,key) insert and executes; losers read the winner's record and
-   * either replay it, 409 on body mismatch, or 409 while in progress.
-   */
   private async begin(
     scope: string,
     key: string,
@@ -309,10 +277,6 @@ export class IdempotencyInterceptor implements NestInterceptor {
       existing.updatedAt &&
       existing.updatedAt.getTime() <= Date.now() - IN_PROGRESS_STALE_MS
     ) {
-      // Abandoned in-progress claim (winner died mid-request): CAS on
-      // the stale updatedAt so exactly one retry reclaims and executes;
-      // the fresh updatedAt also re-arms the stale window. Same body
-      // only (hash checked above), so this is a true retry.
       const claimed = await this.prisma.idempotencyRecord.updateMany({
         where: {
           id: existing.id,
@@ -348,13 +312,6 @@ export class IdempotencyInterceptor implements NestInterceptor {
     };
   }
 
-  /**
-   * The claim stamp after a CAS reclaim (round 19C fencing): the
-   * updateMany bumped updatedAt via @updatedAt; read it back so
-   * complete/release can fence on it. Safe to read back: the fresh
-   * stamp means no other request can reclaim for the stale window,
-   * and only this owner completes/releases.
-   */
   private async readClaimStamp(recordId: string): Promise<Date | undefined> {
     const row = await this.prisma.idempotencyRecord.findUnique({
       where: { id: recordId },
@@ -363,17 +320,6 @@ export class IdempotencyInterceptor implements NestInterceptor {
     return row?.updatedAt;
   }
 
-  /**
-   * Fenced completion (round 19C, mirroring the outbox claim fence):
-   * CAS on (id, responseStatus null, updatedAt = claim stamp). A
-   * handler that outlived the stale window (e.g. still running after
-   * the request-timeout 504) and was reclaimed by a retry must not
-   * overwrite the new owner's record; likewise release must not
-   * delete it (that would let a third retry re-execute). A transient
-   * failure is retried once: stranding the record in-progress makes
-   * the retry 409 for 10 minutes and then RE-EXECUTE a request that
-   * already succeeded.
-   */
   private async complete(
     recordId: string,
     claimStamp: Date | undefined,

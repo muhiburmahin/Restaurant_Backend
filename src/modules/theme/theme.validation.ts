@@ -1,25 +1,5 @@
-/**
- * Theme validation — checks theme colours (hex codes) and font choices
- * before they reach the service.
- */
 import { z } from 'zod';
 import { enumSchema, strictObject } from '../../common/validation/zod-helpers';
-
-/**
- * Round-8 site-theme validation.
- *
- * A theme is seven hex colours + a heading/body font pair. Colours must
- * be full 6-digit hex (`#RRGGBB`) — 3-digit shorthand, rgb()/named
- * colours and alpha hex are rejected so the frontend can drop values
- * straight into CSS custom properties without parsing. Values are
- * normalised to uppercase `#RRGGBB` on the way in, so stored themes
- * compare equal regardless of the case the admin typed.
- *
- * Fonts are an allowlist, not free text: the web app only loads these
- * families, and a free-text font name would silently fall back (or,
- * worse, be an injection vector into a <link>/CSS context). Adding a
- * font = add it here AND load it in the web app.
- */
 
 export const HEADING_FONTS = [
   'Playfair Display',

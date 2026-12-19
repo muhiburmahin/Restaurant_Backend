@@ -1,12 +1,3 @@
-/**
- * round2-C5/C7 service-level regression tests (mocked Prisma/Stripe).
- *
- * C5: a refund webhook delivered before capture is applied must be
- * deferred (event left unprocessed for redelivery), never
- * acknowledged-and-discarded.
- * C7: an idempotent replay of a FAILED refund must retry the refund
- * instead of returning the failure forever.
- */
 import { PaymentsService } from './payments.service';
 
 type Rec = Record<string, unknown>;
@@ -24,7 +15,6 @@ describe('round2-C5 refund-before-capture webhook', () => {
         findUnique: jest.fn(async () => null),
         create: jest.fn(async () => ({ id: 'se1', processedAt: null })),
         update: stripeEventUpdate,
-        // Round-6 atomic claim: this delivery wins it.
         updateMany: jest.fn(async () => ({ count: 1 })),
       },
       payment: {
@@ -155,11 +145,6 @@ describe('round2-C7 FAILED refund idempotent replay', () => {
       where: { id: 'r1', status: 'FAILED' },
       data: { status: 'PENDING' },
     });
-    // Round 18: per-retry Stripe idempotency key. FAILED is only
-    // recorded on a definitive provider answer (a lost response stays
-    // PENDING and replays without a provider call), so a fresh key
-    // cannot double-refund — and reusing the first key would break
-    // capped-amount retries as a Stripe parameter mismatch.
     expect(refundsCreate).toHaveBeenCalledWith(
       { payment_intent: 'pi_1', amount: 5000, reason: 'requested_by_customer' },
       { idempotencyKey: 'pay1:order-cancel:o1:retry:retry' },

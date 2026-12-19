@@ -1,20 +1,3 @@
-/**
- * Round 17D money adversarial regressions (payments):
- *  - a charge.refunded webhook that beats the admin refund()
- *    finalization (or confirms an ambiguous PENDING refund) must
- *    consume the PENDING ledger row, not add a second SUCCEEDED row
- *    for the same money (double-counted refunds / over-clawed gift
- *    cards / remaining balance understated forever);
- *  - pending refunds and warning-only dispute inquiries are not
- *    clawed-back money yet;
- *  - a webhook whose metadata names payment B but whose intent is
- *    payment A's must not settle B;
- *  - superseding a pending intent cancels it at the provider, so the
- *    old client_secret cannot still be paid at the old amount;
- *  - caller providerMeta (gift-card order details) is stamped
- *    atomically with the Payment row, not in a later update a fast
- *    webhook can beat.
- */
 import { PaymentsService } from './payments.service';
 import { PaymentsContext } from './payments-shared';
 import { PaymentsRefunds } from './payments-refunds';
@@ -161,7 +144,6 @@ describe('round17 webhook metadata/intent binding', () => {
         })),
         updateMany: paymentUpdateMany,
       },
-      // Round 18: intent mismatch also writes an audit alert.
       auditLog: { create: jest.fn(async () => ({})) },
     };
     prisma.$transaction = jest.fn(async (fn: (tx: Rec) => Promise<unknown>) => fn(prisma));
@@ -232,8 +214,6 @@ describe('round17 superseded pending intent is cancelled at provider', () => {
       purpose: 'ORDER', amountCents: 4500, orderId: 'o1',
     });
     expect(out.providerRef).toBe('pi_new');
-    // Round 43B: best-effort cancel is single-attempt (no SDK
-    // network retries) so handler timeouts can bound it.
     expect(cancel).toHaveBeenCalledWith('pi_old', {
       maxNetworkRetries: 0,
     });

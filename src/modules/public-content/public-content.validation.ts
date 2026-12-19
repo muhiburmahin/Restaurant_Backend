@@ -1,16 +1,5 @@
-/**
- * Public-content validation — checks content, gallery, contact-message and
- * newsletter requests before they reach the service.
- */
 import { z } from 'zod';
 import { enumSchema, listQuerySchema, strictObject } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring the public-content DTOs (strict unknown-key
- * rejection; same bounds/messages as class-validator). Optional body
- * fields accept null/undefined like @IsOptional(); list queries re-add
- * the skip/take values services read from PaginationDto.
- */
 
 export const galleryQuerySchema = listQuerySchema({
   category: enumSchema(["FOOD", "ROOM", "BAR", "EVENTS"] as const, "category must be FOOD, ROOM, BAR or EVENTS").optional(),

@@ -51,12 +51,6 @@ function netForShift(input: RoiInput, shiftPercent: number): {
   };
 }
 
-/**
- * Owner ROI calculator (design frame 28b). Formula under every result;
- * sample reconciles $2,310.00 − $267.96 = $2,042.04/mo, $24,504.48/yr
- * (shifted GMV $9,240 × 25% commission, minus 2.9% card fees).
- * Honest zero/negative states; payback only when a cost is supplied.
- */
 export const ROI_BOUNDS = {
   maxOrdersPerMonth: 100_000,
   maxAvgOrderValueCents: 10_000_000, // $100k average order is not a restaurant

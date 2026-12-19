@@ -1,7 +1,3 @@
-/**
- * Account service — a logged-in guest sees and manages only their own
- * reservations and orders here. It also handles reordering a past order.
- */
 import { Injectable } from '@nestjs/common';
 import type {
   Order,
@@ -24,18 +20,6 @@ import type {
   AccountReservationsQueryDto,
 } from './account.dto';
 
-/**
- * My Account bookings/orders (design screen 20).
- *
- * Ownership rule for every method here: rows are matched by
- * `id + userId = caller` (lists by `userId = caller` alone). Another
- * account's record is indistinguishable from a missing one (404, no
- * enumeration oracle). Mutations delegate to the shared guest paths in
- * ReservationsService/OrdersService (deposit refunds, balance restore,
- * state machines) using the booking phone already on the owned row —
- * the caller never supplies a phone or code.
- */
-
 const UPCOMING_RESERVATION_STATUSES: ReservationStatus[] = [
   'PENDING',
   'CONFIRMED',
@@ -55,8 +39,6 @@ const ACTIVE_ORDER_STATUSES: OrderStatus[] = [
 ];
 const PAST_ORDER_STATUSES: OrderStatus[] = ['DELIVERED', 'COLLECTED', 'CANCELLED'];
 
-// Round-31C: narrowed to the fields the serializers below read
-// (was full area/table/item/modifier rows incl. the modifiers JSON).
 const RESERVATION_INCLUDE = {
   area: { select: { slug: true, name: true } },
   location: { select: { slug: true, name: true, timezone: true } },
@@ -66,9 +48,6 @@ const RESERVATION_INCLUDE = {
       table: { select: { label: true, seats: true } },
     },
   },
-  // Round 36C past-booking spend: captured deposit payments only
-  // (same status set as ReservationDepositService.depositPaidCents),
-  // with succeeded refunds so the serializer can net them out.
   payments: {
     where: {
       purpose: 'RESERVATION_DEPOSIT',
@@ -202,17 +181,6 @@ export class AccountService {
     return this.serializeReservation(row, new Date(), points.get(row.id) ?? 0);
   }
 
-  /**
-   * Points earned per reservation (round 36C): sum of the caller's
-   * EARN_RESERVATION ledger entries keyed by reservationId (written
-   * by the loyalty.earn_reservation handler on completion, earn
-   * basis = deposit credit applied). No relation from Reservation
-   * to LoyaltyTransaction exists, hence the separate grouped query;
-   * scoping by the caller's loyalty account keeps it own-data only
-   * even though the ids already came from owned rows. Reservations
-   * with no entry (not completed, no deposit credit, earn still
-   * queued) are absent from the map and serialize as 0.
-   */
   private async loyaltyPointsByReservation(
     userId: string,
     reservationIds: string[],
@@ -278,13 +246,6 @@ export class AccountService {
     const mutable =
       (r.status === 'PENDING' || r.status === 'CONFIRMED') &&
       r.startsAt.getTime() > now.getTime();
-    // Net deposit actually captured: captured deposit payments
-    // minus succeeded refunds (fully-refunded payments fall out of
-    // the include's status filter, so they contribute 0). Includes
-    // deposit applied to the bill at completion and forfeited
-    // deposit — both are money the guest actually spent here. The
-    // in-person bill total is never recorded, so this is deposit
-    // spend only, never presented as total spend.
     const depositPaidCents = Math.max(
       0,
       (r.payments ?? []).reduce(

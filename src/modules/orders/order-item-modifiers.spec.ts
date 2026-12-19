@@ -1,15 +1,6 @@
 import { OrdersService } from './orders.service';
 import { AccountService } from '../account/account.service';
 
-/**
- * Round-8: OrderItemModifier wiring. Order creation snapshots chosen
- * modifiers into normalised OrderItemModifier rows (group/option name
- * + price delta) inside the order transaction, pricing unchanged;
- * guest detail, admin detail and account detail render from those
- * snapshot rows, so a later menu rename/reprice never rewrites an
- * existing order.
- */
-
 type Rec = Record<string, unknown>;
 
 const menuItem: Rec = {

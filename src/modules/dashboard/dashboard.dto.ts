@@ -1,23 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-/**
- * Dashboard response DTOs (round 23B) — OpenAPI documentation of the
- * exact objects DashboardService.summary() / checklist() return.
- * Documentation only; nothing here runs at request time.
- *
- * Financial gating (verified in summary()): without reports.read the
- * revenue, payments, deposits, giftCards, giftCardLiability and
- * commissionSavedEstimate keys are DELETED (not zeroed), as are
- * comparison.totalChargedCents, orders.byType.*.totalCents and
- * timeSeries[].totalChargedCents. Those fields are therefore
- * ApiPropertyOptional with the gating stated in the description;
- * `financialsVisible` tells the client which shape it received.
- *
- * Enum values mirror prisma/schema.prisma; spelled out instead of
- * imported so the DTO file stays free of a Prisma-client dependency,
- * matching auth-response.dto.ts style.
- */
-
 export const RANGE_PRESET_VALUES = [
   'today', 'yesterday', '7d', '30d', '90d', 'month', 'custom',
 ] as const;
@@ -47,10 +29,6 @@ const FINANCIALS_ONLY =
 
 const TIMESTAMP_EXAMPLE = '2026-12-18T05:00:00.000Z';
 
-/**
- * Resolved date-range echo shared by the dashboard summary and every
- * report (reports/date-range.ts resolveRange + rangeEcho).
- */
 export class ResolvedRangeDto {
   @ApiProperty({ enum: RANGE_PRESET_VALUES, example: 'today' })
   preset!: (typeof RANGE_PRESET_VALUES)[number];
@@ -80,10 +58,6 @@ export class DashboardStatusCoversDto {
   covers!: number;
 }
 
-/**
- * Reservation counts by status. Only statuses actually present in the
- * range appear as keys (groupBy result, not zero-filled).
- */
 export class DashboardReservationsByStatusDto {
   @ApiPropertyOptional({ type: DashboardStatusCoversDto })
   PENDING?: DashboardStatusCoversDto;
@@ -118,10 +92,6 @@ export class DashboardReservationsDto {
   byStatus!: DashboardReservationsByStatusDto;
 }
 
-/**
- * Order counts by status. Only statuses actually present in the range
- * appear as keys (groupBy result, not zero-filled).
- */
 export class DashboardOrdersByStatusDto {
   @ApiPropertyOptional({ type: 'integer', minimum: 0, example: 3 })
   NEW?: number;
@@ -157,10 +127,6 @@ export class DashboardOrderTypeBucketDto {
   totalCents?: number;
 }
 
-/**
- * Recognized orders by type. A missing key means no recognized orders
- * of that type in range.
- */
 export class DashboardOrdersByTypeDto {
   @ApiPropertyOptional({ type: DashboardOrderTypeBucketDto })
   PICKUP?: DashboardOrderTypeBucketDto;
@@ -269,10 +235,6 @@ export class DashboardCountAmountDto {
   amountCents!: number;
 }
 
-/**
- * Reservation-deposit payments by payment status. Only statuses
- * actually present in the range appear as keys.
- */
 export class DashboardDepositsDto {
   @ApiPropertyOptional({ type: DashboardCountAmountDto })
   UNPAID?: DashboardCountAmountDto;
@@ -329,10 +291,6 @@ export class DashboardGiftCardLiabilityDto {
   note!: string;
 }
 
-/**
- * Marketplace-commission-saved estimate. Shared shape: dashboard
- * summary and the revenue report both return it.
- */
 export class CommissionSavedEstimateDto {
   @ApiProperty({ type: 'integer', example: 21300 })
   amountCents!: number;
@@ -344,10 +302,6 @@ export class CommissionSavedEstimateDto {
   formula!: string;
 }
 
-/**
- * One zero-filled local-date bucket of the dashboard charts. Every
- * date in the range appears exactly once, quiet days as zeros.
- */
 export class DashboardTimeSeriesBucketDto {
   @ApiProperty({ format: 'date', example: '2026-12-18', description: 'Local date in the restaurant timezone' })
   date!: string;

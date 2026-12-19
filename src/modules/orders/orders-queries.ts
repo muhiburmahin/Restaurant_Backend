@@ -83,11 +83,6 @@ export class OrdersQueries {
       type: order.type,
       items: order.items.map((item) => {
         const now = item.menuItemId ? byId.get(item.menuItemId) : undefined;
-        // OrderItem has no variantId column (schema gap, reported):
-        // the variant survives only in the "Dish (Variant)" snapshot.
-        // Recover it by name; if the dish now has variants but the
-        // ordered one is gone, flag the line instead of silently
-        // reordering a different size at a different price.
         let variantId: string | null = null;
         let variantGone = false;
         if (now && now.variants.length > 0) {

@@ -8,14 +8,6 @@ const OPTIONS: argon2.Options = {
   parallelism: 1,
 };
 
-/**
- * Round 17B: passwords are NFC-normalized before hashing. The same
- * password typed on different devices/keyboards can arrive in different
- * unicode normalization forms (é as one code point vs e + combining
- * acute); byte-exact hashing made the correct password fail on the
- * other device. Normalization is not a policy weakening: distinct
- * passwords stay distinct unless they are canonically equivalent.
- */
 export function normalizePassword(password: string): string {
   return password.normalize('NFC');
 }
@@ -29,10 +21,6 @@ export function hashPassword(password: string): Promise<string> {
 let dummyHash: Promise<string> | null = hashPassword(
   'dummy-password-for-timing-equalisation',
 );
-/**
- * Verify against a dummy Argon2id hash so unknown-email logins cost the
- * same as wrong-password logins (no timing enumeration).
- */
 export async function verifyDummyPassword(password: string): Promise<false> {
   dummyHash ??= hashPassword('dummy-password-for-timing-equalisation');
   await verifyPassword(await dummyHash, password);
@@ -46,9 +34,6 @@ export async function verifyPassword(
   try {
     const normalized = normalizePassword(password);
     if (await argon2.verify(hash, normalized)) return true;
-    // Legacy hashes (pre-round-17B) were of the raw, unnormalized
-    // password; accept that exact form too so nobody is locked out.
-    // Only attempted when the forms actually differ.
     if (normalized !== password) return await argon2.verify(hash, password);
     return false;
   } catch {

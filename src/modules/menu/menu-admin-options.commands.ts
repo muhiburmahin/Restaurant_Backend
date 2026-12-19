@@ -38,13 +38,6 @@ export class MenuAdminOptionsCommands {
   ) {}
 
   // --------------------------------------------------------------- variants
-  /**
-   * Round-18C: a variant priced by delta (priceCents null) could take
-   * the effective unit price below zero or past the 1,000,000-cent cap
-   * the order pricer enforces — the dish then showed on the public
-   * menu but every order attempt 400'd. Validate the effective price
-   * at write time, where the admin can fix it.
-   */
   private validateVariantPrice(
     itemPriceCents: number,
     priceCents: number | null | undefined,

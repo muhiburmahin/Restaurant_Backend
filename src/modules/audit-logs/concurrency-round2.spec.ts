@@ -1,18 +1,3 @@
-/**
- * Round-2 concurrency audit (task C): mock-based invariant tests.
- *
- * Tests named `DEFECT (round2-Cn)` pin a REAL race/invariant break found
- * in the audit and FAIL against the current code by design — they assert
- * the correct invariant, so they turn green when the coordinator fixes
- * the defect. Do not weaken them to match current behaviour.
- * All other tests pin guards that already hold (row lock / CAS / unique
- * replay checks) so a refactor cannot silently drop them.
- *
- * No DB: Prisma/payments are faked, following events.spec.ts patterns.
- * Interleavings that need two real transactions (lock ordering, GiST
- * exclusion, advisory locks) cannot be proven here and are reported in
- * the audit instead of faked.
- */
 import { Prisma } from '@prisma/client';
 import { lastValueFrom, of } from 'rxjs';
 import {
@@ -80,10 +65,6 @@ describe('loyalty earn/redeem (row lock + prior-ledger replay)', () => {
   });
 
   it('DEFECT (round2-C1): redeem replay with a different points amount returns the ORIGINAL value, not the requested one', async () => {
-    // Prior redeem was 500 pts = 2500c. A retry asking for 1000 pts must
-    // not be told it redeemed 500 pts worth 5000c (money/points mismatch
-    // a caller could apply to a total). loyalty.service.ts redeem prior
-    // branch recomputes valueCents from the new request.
     const { service } = loyaltyFakes({ points: -500 });
     const out = await service.redeem({ userId: 'u1', points: 1000, orderId: 'o1' });
     expect(out.pointsRedeemed).toBe(500);
@@ -144,14 +125,6 @@ describe('gift cards (redeem / refund / issue)', () => {
   });
 
   it('DEFECT (round2-C3): a purchase refunded BEFORE issuance must not issue spendable cards afterwards', async () => {
-    // Interleaving: issuance tx reads payment PAID; concurrently the
-    // refund finalizes and handlePurchaseRefunded runs — it sees no
-    // issued cards (issuance uncommitted) and records nothing; issuance
-    // then commits ACTIVE cards for a fully refunded payment and no
-    // clawback ever runs again. The two handlers take DIFFERENT
-    // advisory locks (gift-refund:<id> vs gift-issue:<id>) and issuance
-    // never re-checks refunded totals under its lock. Mock snapshot:
-    // status PAID as read by the issuance tx, succeeded refund present.
     const meta = {
       amountCents: 5000, quantity: 1, deliveryMethod: 'EMAIL_NOW',
       senderName: 'Sam', buyerEmail: 'sam@example.com',
@@ -197,11 +170,6 @@ describe('gift cards (redeem / refund / issue)', () => {
 // ----------------------------------------------------------------- orders
 describe('orders cancel (exactly-once restore)', () => {
   it('DEFECT (round2-C4): cancel does not restore gift balance already restored by refundRedemption', async () => {
-    // refundRedemption(orderId) writes a REFUND ledger row; cancelOrder
-    // restores order.giftCardAppliedCents without checking for that row
-    // (the loyalty branch does check). Result: double restore, or a
-    // GiftCard_balance_lte_initial CHECK failure that makes the order
-    // uncancellable.
     const now = new Date();
     const order: Rec = {
       id: 'o1', code: 'EO-ORD-1000', type: 'PICKUP', status: 'NEW',
@@ -270,11 +238,6 @@ describe('payments webhook decisions + refund sync maths', () => {
   });
 
   it('DEFECT (round2-C5): refund-before-success is not permanently discarded', () => {
-    // Stripe does not guarantee delivery order: charge.refunded can
-    // arrive before payment_intent.succeeded is applied. Returning
-    // IGNORE_OUT_OF_ORDER marks the StripeEvent processed, so the
-    // refund/chargeback is never reprocessed and e.g. a gift card bought
-    // with disputed money stays spendable.
     expect(decidePaymentEvent('PENDING', 'charge.refunded', false))
       .not.toBe('IGNORE_OUT_OF_ORDER');
   });
@@ -300,12 +263,6 @@ describe('payments webhook decisions + refund sync maths', () => {
   }
 
   it('DEFECT (round2-C7): refund idempotent replay of a FAILED refund retries instead of returning the failure forever', async () => {
-    // Fixed keys (order-cancel:<id>, event-cancel:<id>) make this
-    // permanent: first provider attempt fails, every retry replays the
-    // FAILED row and no money ever moves.
-    // Faithful fake of the retry path: FAILED row is claimed back to
-    // PENDING under the payment lock, provider is called again with
-    // the same scoped key, row lands SUCCEEDED.
     const refundRow: Rec = {
       id: 'r1', paymentId: 'pay1', amountCents: 5000,
       status: 'FAILED', providerRef: null,

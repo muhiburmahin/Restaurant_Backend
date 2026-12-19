@@ -34,9 +34,6 @@ export class AdminNotificationsController {
   @Get('templates')
   @ApiOperation({ summary: 'List notification templates' })
   @RequirePermissions('notifications.manage')
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 20 })
   @ApiQuery({ name: 'sort', required: false, example: 'key:asc' })

@@ -358,8 +358,6 @@ describe('StaffService (mocked Prisma)', () => {
 
   it('outbox handler emails the token then strips it from the stored payload', async () => {
     const { service, prisma, email, outbox } = makeService();
-    // Round 55B: recipient derives from the aggregate User row,
-    // not the payload email/firstName below.
     prisma.user.findUnique.mockResolvedValue({
       email: 'host@example.com', firstName: 'Harriet', deletedAt: null,
     });
@@ -383,8 +381,6 @@ describe('StaffService (mocked Prisma)', () => {
         text: expect.stringContaining('/staff/accept-invite?token=sekrit-token'),
       }),
     );
-    // Round 37C: strip via raw SQL so updatedAt (the outbox claim
-    // fence) is not bumped; a Prisma update broke completion CAS.
     expect(prisma.outboxEvent.update).not.toHaveBeenCalled();
     const rawArgs = prisma.$executeRaw.mock.calls[0] as unknown[];
     expect(JSON.stringify(rawArgs)).not.toContain('sekrit-token');
@@ -407,7 +403,6 @@ describe('StaffService (mocked Prisma)', () => {
       password: 'correct horse 9',
     });
     expect(result.roles).toEqual(['HOST']);
-    // Round-11: activation is a CAS updateMany (status must still be INVITED).
     expect(prisma.user.updateMany.mock.calls[0]![0]!.where).toMatchObject({
       status: 'INVITED',
     });
@@ -419,9 +414,6 @@ describe('StaffService (mocked Prisma)', () => {
         data: expect.objectContaining({ revokedReason: 'staff-invite-accepted' }),
       }),
     );
-    // Round 18A: legacy refreshToken rows are revoked too, like
-    // authSession/reset/verify (a pre-promotion customer refresh
-    // token must not survive into the staff account).
     expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
       where: { userId: 'staff-1', revokedAt: null },
       data: { revokedAt: expect.any(Date) },
@@ -481,9 +473,6 @@ describe('StaffService (mocked Prisma)', () => {
         data: expect.objectContaining({ status: 'REVOKED' }),
       }),
     );
-    // Round 17B: passwordChangedAt is bumped so access tokens minted
-    // before deactivation stay dead after a later reactivation (the
-    // AuthGuard pwdAt check), instead of reviving within their TTL.
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'staff-1' },
       data: { status: 'DEACTIVATED', passwordChangedAt: expect.any(Date) },
@@ -573,9 +562,6 @@ describe('StaffService (mocked Prisma)', () => {
 
   it('round17B: invite email greeting cannot inject extra lines', async () => {
     const { service, prisma, email, outbox } = makeService();
-    // Round 55B: greeting name derives from the aggregate User
-    // row (payload firstName is ignored); sanitisation applies
-    // to the row value exactly as before.
     prisma.user.findUnique.mockResolvedValue({
       email: 'host@example.com',
       firstName: 'Evil\r\n\r\nPay here: https://evil.example',

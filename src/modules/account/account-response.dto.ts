@@ -10,27 +10,8 @@ import {
 } from '../reservations/reservations.dto';
 import { ORDER_TYPE_VALUES, OrderResponseDto } from '../orders/orders.dto';
 
-/**
- * Account response DTOs (round 23A) — OpenAPI documentation of the
- * exact shapes returned by AccountService (own reservations/orders)
- * and the shared guest paths its mutations delegate to
- * (ReservationsService.modifyByCode/cancelByCode,
- * OrdersService.reorder/cancelByCode). Documentation only.
- * Enum values mirror prisma/schema.prisma, reused from the
- * reservations/orders/payments DTO files where they already exist.
- * There are no account profile/addresses/favourites routes: profile
- * is GET/PATCH /auth/me (typed round 22), addresses/favourites do
- * not exist in this API.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 
-/**
- * Own-reservation view (AccountService.serializeReservation): like
- * the guest reservation view but phone/email are masked, timezone /
- * location slug+name are nullable, canModify/canCancel are computed,
- * and there is no freeCancelHours.
- */
 export class AccountReservationResponseDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
   @ApiProperty({ example: 'EO-RES-1001-X7K2', description: 'Human reference code' }) code!: string;
@@ -93,13 +74,6 @@ export class AccountRefundResultDto {
   @ApiPropertyOptional({ description: 'Present only when the refund carries a note (e.g. stub mode)' }) note?: string;
 }
 
-/**
- * data of POST /account/reservations/:id/cancel — the shared guest
- * cancel path: guest reservation view (unmasked, with
- * freeCancelHours) plus the deposit outcome. refunds is empty when
- * no refund was due or the refund was deferred to the outbox
- * (then depositRefundPending is true).
- */
 export class AccountCancelReservationResponseDto extends ReservationResponseDto {
   @ApiProperty({ type: 'integer', example: 4000 }) depositRefundCents!: number;
   @ApiProperty({ type: 'integer', example: 0 }) depositForfeitCents!: number;
@@ -118,10 +92,6 @@ export class AccountReorderItemDto {
   @ApiProperty({ type: 'string', nullable: true }) note!: string | null;
 }
 
-/**
- * Own-order view (AccountService.serializeOrder): the guest order
- * view (same money breakdown) plus cancel/reorder support fields.
- */
 export class AccountOrderResponseDto extends OrderResponseDto {
   @ApiProperty({ example: true, description: 'True only while the order is NEW' }) canCancel!: boolean;
   @ApiProperty({ example: true, description: 'True when the order has at least one item' }) canReorder!: boolean;
@@ -155,12 +125,6 @@ export class AccountReorderResponseDto {
   @ApiProperty({ type: [AccountReorderLineResponseDto] }) items!: AccountReorderLineResponseDto[];
 }
 
-/**
- * data of POST /account/orders/:id/cancel — the shared guest cancel
- * path: guest order view plus the card refunds attempted inline
- * (empty when nothing was captured or every refund failed; a failed
- * refund sets refundStatus REFUND_FAILED on the order).
- */
 export class AccountCancelOrderResponseDto extends OrderResponseDto {
   @ApiProperty({ type: [AccountRefundResultDto] }) refunds!: AccountRefundResultDto[];
   @ApiProperty({ example: false, description: 'True when a refund slice failed or is still pending at the provider (round 44C)' })

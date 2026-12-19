@@ -8,40 +8,6 @@ import type { ZodTypeAny } from 'zod';
 import { AppError, ErrorCodes } from '../errors/app-error';
 import type { ValidationFieldError } from '../errors/validation-details';
 
-/**
- * Round-7 Zod validation pipe.
- *
- * Usage: `@Body(new ZodValidationPipe(createThingSchema)) dto: CreateThingDto`
- * (likewise `@Query(...)` / `@Param('id', new ZodValidationPipe(idSchema))`).
- *
- * Schemas are expected to be `.strict()` objects (unknown keys rejected)
- * mirroring the class-validator DTOs. Failures throw the same AppError
- * envelope as the global class-validator pipe: VALIDATION_ERROR with
- * field-level `details: [{ field, messages[] }]`, nested paths dotted
- * (e.g. `items.0.quantity`) and unknown keys reported per key.
- *
- * NOTE: never apply this to a raw-body webhook route — signature
- * verification must run on the exact bytes received, before any parsing.
- *
- * Round-11 hardening: before the schema runs, the raw input is walked
- * iteratively (no recursion to overflow) and rejected when it contains
- * prototype-pollution keys (`__proto__`/`constructor`/`prototype`) at
- * any depth — free-form JSON fields (`z.unknown()` settings values,
- * `z.record(z.unknown())` filters/variables) would otherwise carry
- * them into stored JSON and later spreads/merges — or nesting deeper
- * than MAX_INPUT_DEPTH, which stack-overflows downstream recursive
- * consumers (JSON.stringify in audit/logging/cache) on a tiny body.
- * Duplicate JSON keys never reach here: the body-parser verify hook
- * (common/middleware/json-body-guard.ts) rejects them on raw bytes.
- *
- * Round-16 fuzz addition: strings containing U+0000 or a lone
- * surrogate are rejected wherever they appear (keys included).
- * Neither can round-trip through PostgreSQL text/jsonb or the Prisma
- * engine's UTF-8 JSON, so a schema-valid contact message / search
- * term carrying one used to reach the database layer and surface as
- * an unmapped Prisma error (500) instead of a field-level 400. No
- * legitimate field in this API accepts either character.
- */
 export const MAX_INPUT_DEPTH = 32;
 const MAX_INPUT_NODES = 20_000;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -67,9 +33,6 @@ function assertSafeInputShape(input: unknown, rootField: string): void {
   let nodes = 0;
   while (stack.length > 0) {
     const { value, depth } = stack.pop()!;
-    // Round 19C: count EVERY node, scalars included. Counting only
-    // objects let a 500k-element string array (still under the byte
-    // cap) blow past the node budget this guard exists to enforce.
     nodes += 1;
     if (nodes > MAX_INPUT_NODES) {
       fail('Request data is too large.');

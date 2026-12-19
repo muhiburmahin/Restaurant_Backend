@@ -1,19 +1,3 @@
-/**
- * Round-31C performance second pass (N+1 + cache invalidation):
- *  - events list presentation is ONE booked-seats groupBy for the
- *    page (was an aggregate per event plus one per tier);
- *  - waitlist promotion reuses running booked totals under the
- *    event lock (was 1-2 aggregates per candidate);
- *  - waitlist admin serialization batches positions/locations/
- *    bound tables (was 2-3 sequential queries per row);
- *  - enquiry add-on reference counts are one unnest aggregate
- *    (was a count per add-on);
- *  - review lists select only emitted fields (reservationCode is
- *    never fetched) and admin stats derive the published count;
- *  - public/restaurant is cached (30s) and every write path that
- *    changes it (restaurant-config, theme) invalidates it, with
- *    config writes also busting the menu (location timezone).
- */
 import {
   PUBLIC_CACHE_INVALIDATE_KEY,
   PUBLIC_CACHE_KEY,

@@ -1,21 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-/**
- * Public menu response DTOs (round 22A) — OpenAPI documentation of the
- * exact presenter output in menu-presenter.ts / menu-public.queries.ts
- * (GET /public/menu and GET /public/menu/items/:slug).
- * Documentation only; nothing here runs at request time.
- *
- * Enum values mirror prisma/schema.prisma (MenuKind, MenuItemStatus,
- * DietaryTagCode, AllergenCode, DishBadge, OrderType); they are spelled
- * out instead of imported so the DTO file stays free of a Prisma-client
- * dependency, matching auth-response.dto.ts style. Variants, modifier
- * options and availability schedules are returned as full Prisma rows
- * by the presenter, so those DTOs carry every column, timestamps
- * included. Nullable means the key is always present with a null value;
- * nothing in the public menu payload is conditionally absent.
- */
-
 export const MENU_KIND_VALUES = [
   'DINE_IN',
   'TAKEOUT',
@@ -53,11 +37,6 @@ export const DISH_BADGE_VALUES = [
 
 export const ORDER_TYPE_VALUES = ['PICKUP', 'DELIVERY'] as const;
 
-/**
- * Live availability verdict (menu-availability.ts). HIDDEN exists in the
- * evaluator but is unreachable here: hidden/archived items are excluded
- * from both public endpoints.
- */
 export const AVAILABILITY_REASON_VALUES = [
   'AVAILABLE',
   'SOLD_OUT',
@@ -255,12 +234,6 @@ export class PublicMenuDietaryDetailDto {
   name!: string;
 }
 
-/**
- * One public dish (shapePublicItem). The menu tree and the quick-view
- * share this projection; the quick-view adds category/menuSection refs
- * (PublicMenuItemDetailDto). Cost price, version and timestamps of the
- * item itself are never exposed.
- */
 export class PublicMenuItemDto {
   @ApiProperty({ example: ID_EXAMPLE })
   id!: string;

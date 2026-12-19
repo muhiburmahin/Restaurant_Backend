@@ -1,7 +1,3 @@
-/**
- * Notifications outbox service — listens for finished events (for example a
- * paid order) and turns them into the right guest/staff messages.
- */
 import { formatCents } from '../../common/utils/money.util';
 import { PrismaService } from '../../database/prisma.service';
 import { writeAudit } from '../audit-logs/shared.util';
@@ -12,16 +8,6 @@ import {
   NotificationsDeliveryService, notificationDedupeKey,
 } from './notifications-delivery.service';
 
-/**
- * Round 55B payload shape guards. Money/count values that ride in
- * an outbox payload are display-only in this handler (no money
- * moves here), but a negative/fractional/NaN amount previously
- * rendered verbatim into guest mail ("$-40.00", "$NaN") and a
- * poisoned partySize/waitlistPosition misstates the booking.
- * Only the shapes creation sites write — non-negative integer
- * cents, positive integer counts — survive; anything else is
- * dropped and the aggregate row's value (when it has one) fills in.
- */
 const isNonNegativeInt = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0;
 const isPositiveInt = (value: unknown): value is number =>
@@ -40,26 +26,16 @@ const NON_NEGATIVE_PAYLOAD_NUMBERS = [
   'totalCents', 'amountCents', 'giftCardRestoredCents',
   'pointsRestored', 'depositRefundCents', 'depositForfeitCents',
   'additionalDepositDueCents', 'freeCancelHours',
-  // Round 57B: these rode the payload with no shape guard at all.
   'noShowFeeCents', 'totalRefundedCents',
 ] as const;
 const POSITIVE_PAYLOAD_NUMBERS = [
   'partySize', 'guests', 'waitlistPosition', 'holdMinutes',
 ] as const;
 
-/**
- * Round 57B creation-side clamps, re-applied at drain so a
- * poisoned snapshot cannot render a value creation could never
- * have written: freeCancelHours is clamped 0..720 in
- * reservation-context, waitlist holdMinutes 1..240 in
- * waitlist-context policy(), noShowFeeCents 0..1,000,000 in
- * reservation-context.
- */
 const FREE_CANCEL_HOURS_MAX = 720;
 const HOLD_MINUTES_MAX = 240;
 const NO_SHOW_FEE_CENTS_MAX = 1_000_000;
 
-/** Round 57B transition/enum snapshots an admin template may render. */
 const RESERVATION_STATUS_SNAPSHOT = new Set([
   'PENDING', 'CONFIRMED', 'SEATED', 'COMPLETED', 'CANCELLED', 'NO_SHOW',
 ]);
@@ -68,14 +44,6 @@ const ORDER_STATUS_SNAPSHOT = new Set([
   'DELIVERED', 'COLLECTED', 'CANCELLED',
 ]);
 
-/**
- * Round 57B linkage ids: the aggregate id is the only id a
- * template may render, under the key creation used for that
- * aggregate. A payload id naming another row (or a linkage id
- * for a different aggregate, e.g. paymentId on a guest mail) is
- * deleted, never rendered. eventId/areaId/tableId are bound
- * separately below (derived from the aggregate/table row).
- */
 const AGGREGATE_ID_KEYS: Record<string, string> = {
   Reservation: 'reservationId',
   Order: 'orderId',
@@ -99,22 +67,6 @@ const APPLICATION_STATUS_SNAPSHOT = new Set([
   'NEW', 'REVIEWING', 'INTERVIEW', 'HIRED', 'REJECTED',
 ]);
 
-/**
- * Round 56B: a newsletter signed link may render only in the exact
- * shape creation mints (public-content-inbox newsletterUrl over
- * PUBLIC_WEB_URL || APP_URL, else a relative path). Round 55B
- * checked the path substring only, so a same-path foreign-host URL
- * in a poisoned payload still mailed a phishing link from the
- * restaurant sender to the aggregate subscriber. Now: when a base
- * is configured the candidate must be an absolute URL on that
- * exact origin + base path with a single non-empty token param
- * (no credentials, extra params or fragment — creation writes
- * none); when no base is configured creation mints relative
- * links, so only the relative shape renders and any absolute
- * URL is by construction not one creation wrote. A mismatch
- * drops the variable, which delivery treats as a missing
- * critical variable and fails visibly instead of sending.
- */
 function isMintedNewsletterLink(
   value: unknown,
   path: string,

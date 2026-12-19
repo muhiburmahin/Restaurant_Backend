@@ -1,16 +1,3 @@
-/**
- * Round 53C: staff.invited payload assessment.
- *
- * Email/firstName no longer ride in the creation payload — the
- * handler derives them from the User row (legacy payloads that
- * still carry them keep working). The plaintext token stays by
- * design: Invitation stores only its hash, so the payload is the
- * sole copy until stripInviteToken runs after delivery or skip.
- * Residual: a PENDING/FAILED invite event holds a usable
- * set-password token at rest in OutboxEvent.payload; anonymize
- * deletes the Invitation row, so the pending check then fails
- * and the handler strips the token without mailing.
- */
 import { StaffInvitesService } from './staff-invites.service';
 
 type Rec = Record<string, unknown>;

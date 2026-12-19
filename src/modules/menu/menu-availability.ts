@@ -28,13 +28,6 @@ export interface AvailabilityResult {
   reason: AvailabilityReason;
 }
 
-/**
- * "HH:MM" -> minutes, memoised: the public menu evaluates availability
- * for every item, and section schedules are shared across items, so the
- * same strings were re-parsed (regex) per item. Distinct valid values
- * are bounded (1440); the cache clears rather than growing past 2048
- * entries on pathological input.
- */
 const parseCache = new Map<string, number | null>();
 function parseCached(value: string | null | undefined): number | null {
   if (!value) return parseTimeToMinutes(value);
@@ -71,12 +64,6 @@ function scheduleMatches(
   });
 }
 
-/**
- * Menu item availability at a local wall-clock moment.
- * Precedence: HIDDEN/ARCHIVED > SOLD_OUT (86'd) > schedule windows.
- * Explicit MenuAvailabilitySchedule rows (item or its section, merged
- * by the caller) win over the item's availableDays/From/To shorthand.
- */
 export function evaluateMenuAvailability(
   item: AvailabilityInput,
   local: { dayOfWeek: number; minutes: number },

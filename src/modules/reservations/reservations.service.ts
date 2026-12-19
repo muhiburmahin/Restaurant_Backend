@@ -1,8 +1,3 @@
-/**
- * Reservations service — the single front door other code calls for
- * bookings; it passes each job to the commands, queries, admin, context or
- * deposit service.
- */
 import {
   Injectable,
   Logger,
@@ -48,9 +43,6 @@ import type {
   UpdateReservationDto,
 } from './reservations.dto';
 
-// Public names that lived in this file before the round-9 split;
-// re-exported so existing imports (controllers, specs, account
-// module) are unchanged.
 export {
   DEPOSIT_FORFEIT_EVENT,
   DEPOSIT_INTENT_EVENT,
@@ -61,24 +53,6 @@ export {
   reservationLinkCandidate,
 } from './reservations.types';
 
-/**
- * ReservationsService — facade over the split collaborators:
- * - ReservationContextService: location/policy context, windows,
- *   slot resolution, occupancy, locks, guest code verification.
- * - ReservationDepositService: deposit intents/refunds/forfeits.
- * - ReservationsQueriesService: availability, guest lookup, admin
- *   list/detail, note listing.
- * - ReservationsCommandsService: create / cancel / modify.
- * - ReservationsAdminService: notes, update, status, hold expiry.
- * - reservation-presenter.ts: pure serialization.
- *
- * The public API, constructor signature and lifecycle behaviour are
- * identical to the pre-split service; collaborators are composed
- * here (not Nest providers) so manual construction in specs and the
- * module wiring stay unchanged. All collaborators share the same
- * Prisma/Outbox instances, so transaction and lock semantics are
- * preserved exactly.
- */
 @Injectable()
 export class ReservationsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ReservationsService.name);
@@ -91,12 +65,6 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
   private fallbackTimer: NodeJS.Timeout | null = null;
   private fallbackRunning = false;
 
-  // Compatibility seam: existing specs stub these two private
-  // methods on the service instance (loadContext /
-  // contextForReservation). The accessors installed in the
-  // constructor forward reads/writes to the shared context
-  // collaborator, so a stub installed on the facade is the one the
-  // query/command/admin collaborators actually call.
   private declare loadContext: ReservationContextService['loadContext'];
   private declare contextForReservation: ReservationContextService['contextForReservation'];
 
@@ -143,30 +111,11 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  // Round 37C: re-init guard. Jobs register by name (overwrite),
-  // but outbox handlers are fresh closures each init and dedupe
-  // only by identity — a second init double-delivered every event.
   private jobsInitialized = false;
 
   onModuleInit(): void {
     if (this.jobsInitialized) return;
     this.jobsInitialized = true;
-    // Deposit money movement is outbox-driven: the business transaction
-    // enqueues the request, this handler performs it with idempotency
-    // keys, and the drainer retries with backoff on provider failure.
-    // Round 43B: explicit timeouts derived from the Stripe call
-    // worst case (see reservation-deposit.service) instead of the
-    // 30s default a single provider call already outlives; the
-    // refund handler additionally time-boxes its slice loop and
-    // defers the remainder to a fresh event.
-    // Round 54C: the event aggregate is the reservation the
-    // enqueueing transaction acted on; a payload reservationId
-    // naming a different guest's row must never redirect the
-    // money movement. Every creation site sets aggregateId =
-    // payload reservationId, so overriding with the aggregate is
-    // a no-op for honest rows and pins poisoned ones to their
-    // own aggregate (the refund idempotency-key validation then
-    // also rejects a key scoped to the other reservation).
     const scoped = (event: { aggregateId: string; payload: unknown }) => ({
       ...(event.payload && typeof event.payload === 'object'
         ? (event.payload as Record<string, unknown>)
@@ -195,8 +144,6 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
       // Shell has not exported JobsService: run our own idempotent sweep
       // so unpaid holds still release their tables.
       this.fallbackTimer = setInterval(() => {
-        // Round 37C: a sweep slower than the interval must not
-        // overlap itself (no advisory lock on this fallback path).
         if (this.fallbackRunning) return;
         this.fallbackRunning = true;
         void this.expireHolds()

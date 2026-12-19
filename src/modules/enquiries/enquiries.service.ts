@@ -1,7 +1,3 @@
-/**
- * Enquiries service — private-dining and catering enquiries: guests ask and
- * get an estimate, admins quote and reply.
- */
 import { Injectable } from '@nestjs/common';
 import type { Enquiry, EnquiryStatus, EnquiryType, Prisma } from '@prisma/client';
 import { parseSort } from '../../common/dto/list-query.dto';

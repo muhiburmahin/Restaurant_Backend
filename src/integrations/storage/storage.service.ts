@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { v2 as cloudinary, type UploadApiResponse } from 'cloudinary';
 import { randomUUID } from 'crypto';
 import { mkdir, open, readFile, rename, rm } from 'fs/promises';
 import { dirname, join, resolve, sep } from 'path';
@@ -12,28 +13,31 @@ export interface StoredFile {
   sizeBytes: number;
 }
 
-/**
- * File storage abstraction. Local disk is the default and fully working;
- * S3-compatible storage is an optional interface point (STORAGE_DRIVER=s3)
- * that fails loudly until credentials + an S3 client are wired — it never
- * silently drops files.
- *
- * Failure behaviour (round 12): writes are atomic — bytes go to a unique
- * temp file in the target directory, are fsynced, then renamed over the
- * final key. A disk-full / crash mid-write therefore never leaves a
- * truncated file at the final key (and never destroys a previous file
- * stored under the same key); the temp file is removed and the caller
- * gets a retryable 503, with no DB row pointing at partial bytes (callers
- * create their row only after put() resolves, and delete the file if the
- * row creation then fails).
- */
+const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+
+function cloudinaryResourceType(key: string): 'image' | 'raw' {
+  const dot = key.lastIndexOf('.');
+  const ext = dot >= 0 ? key.slice(dot).toLowerCase() : '';
+  return IMAGE_EXTENSIONS.has(ext) ? 'image' : 'raw';
+}
+
+function cloudinaryPublicId(key: string, resourceType: 'image' | 'raw'): string {
+  const normalized = key.replace(/^\/+/, '');
+  if (resourceType === 'image') {
+    const dot = normalized.lastIndexOf('.');
+    return dot >= 0 ? normalized.slice(0, dot) : normalized;
+  }
+  return normalized;
+}
+
 @Injectable()
 export class StorageService {
   private readonly logger = new Logger(StorageService.name);
+  private cloudinaryConfigured = false;
 
   constructor(private readonly config: ConfigService<Env, true>) {}
 
-  get driver(): 'local' | 's3' {
+  get driver(): 'local' | 'cloudinary' {
     return this.config.get('STORAGE_DRIVER', { infer: true });
   }
 
@@ -41,8 +45,15 @@ export class StorageService {
     return resolve(this.config.get('UPLOAD_DIR', { infer: true }));
   }
 
-  /** Resolve a key inside the upload root; rejects path traversal. */
-  private localPath(key: string): string {
+  /** Rejects path traversal and backslash smuggling for all drivers. */
+  private assertSafeKey(key: string): string {
+    if (!key || key.includes('\\') || key.includes('\0')) {
+      throw new AppError(
+        ErrorCodes.VALIDATION_ERROR,
+        'Invalid file key.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     const root = this.localRoot();
     const full = resolve(join(root, key));
     if (full !== root && !full.startsWith(root + sep)) {
@@ -55,20 +66,33 @@ export class StorageService {
     return full;
   }
 
-  private assertLocal(): void {
-    if (this.driver !== 'local') {
+  private ensureCloudinary(): void {
+    const cloudName = this.config.get('CLOUDINARY_CLOUD_NAME', { infer: true });
+    const apiKey = this.config.get('CLOUDINARY_API_KEY', { infer: true });
+    const apiSecret = this.config.get('CLOUDINARY_API_SECRET', { infer: true });
+    if (!cloudName || !apiKey || !apiSecret) {
       throw new AppError(
         ErrorCodes.INTEGRATION_NOT_CONFIGURED,
-        'S3 storage is selected but not wired yet. Set STORAGE_DRIVER=local, or add an S3 client behind StorageService.',
+        'Cloudinary is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
+    if (!this.cloudinaryConfigured) {
+      cloudinary.config({
+        cloud_name: cloudName,
+        api_key: apiKey,
+        api_secret: apiSecret,
+        secure: true,
+      });
+      this.cloudinaryConfigured = true;
+    }
   }
 
-  /** Map a filesystem failure to a retryable 503 (never leak paths). */
+  /** Map a storage/provider failure to a retryable 503 (never leak secrets or paths). */
   private unavailable(err: unknown): AppError {
     this.logger.error({
       event: 'storage.unavailable',
+      driver: this.driver,
       error: err instanceof Error ? err.message : String(err),
     });
     return new AppError(
@@ -79,7 +103,6 @@ export class StorageService {
   }
 
   async put(key: string, data: Buffer): Promise<StoredFile> {
-    this.assertLocal();
     const maxBytes =
       this.config.get('MAX_UPLOAD_MB', { infer: true }) * 1024 * 1024;
     if (data.length > maxBytes) {
@@ -89,7 +112,42 @@ export class StorageService {
         HttpStatus.PAYLOAD_TOO_LARGE,
       );
     }
-    const full = this.localPath(key);
+    const full = this.assertSafeKey(key);
+
+    if (this.driver === 'cloudinary') {
+      this.ensureCloudinary();
+      const resourceType = cloudinaryResourceType(key);
+      const publicId = cloudinaryPublicId(key, resourceType);
+      try {
+        const uploaded = await new Promise<UploadApiResponse>((resolveUpload, rejectUpload) => {
+          const stream = cloudinary.uploader.upload_stream(
+            {
+              public_id: publicId,
+              resource_type: resourceType,
+              overwrite: true,
+              timeout: 30_000,
+            },
+            (err, result) => {
+              if (err || !result) {
+                rejectUpload(err ?? new Error('Cloudinary upload returned empty result'));
+                return;
+              }
+              resolveUpload(result);
+            },
+          );
+          stream.end(data);
+        });
+        this.logger.log(`Stored file ${key} in Cloudinary (${data.length} bytes)`);
+        return {
+          key,
+          url: uploaded.secure_url,
+          sizeBytes: data.length,
+        };
+      } catch (err) {
+        throw this.unavailable(err);
+      }
+    }
+
     const temp = `${full}.tmp-${randomUUID()}`;
     try {
       await mkdir(dirname(full), { recursive: true });
@@ -112,9 +170,35 @@ export class StorageService {
   }
 
   async get(key: string): Promise<Buffer> {
-    this.assertLocal();
+    const full = this.assertSafeKey(key);
+
+    if (this.driver === 'cloudinary') {
+      this.ensureCloudinary();
+      const resourceType = cloudinaryResourceType(key);
+      const publicId = cloudinaryPublicId(key, resourceType);
+      const url = cloudinary.url(publicId, {
+        resource_type: resourceType,
+        secure: true,
+      });
+      try {
+        const res = await fetch(url, {
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (res.status === 404) {
+          throw AppError.notFound('File');
+        }
+        if (!res.ok) {
+          throw new Error(`Cloudinary fetch failed with HTTP ${res.status}`);
+        }
+        return Buffer.from(await res.arrayBuffer());
+      } catch (err) {
+        if (err instanceof AppError) throw err;
+        throw this.unavailable(err);
+      }
+    }
+
     try {
-      return await readFile(this.localPath(key));
+      return await readFile(full);
     } catch (err) {
       // Only a genuinely missing file is a 404; a disk/permission
       // failure must not masquerade as "not found" (round 12) — the
@@ -127,9 +211,28 @@ export class StorageService {
   }
 
   async delete(key: string): Promise<void> {
-    this.assertLocal();
+    const full = this.assertSafeKey(key);
+
+    if (this.driver === 'cloudinary') {
+      this.ensureCloudinary();
+      const resourceType = cloudinaryResourceType(key);
+      const publicId = cloudinaryPublicId(key, resourceType);
+      try {
+        const res = (await cloudinary.uploader.destroy(publicId, {
+          resource_type: resourceType,
+          invalidate: true,
+        })) as { result?: string };
+        if (res?.result && res.result !== 'ok' && res.result !== 'not found') {
+          throw new Error(`Cloudinary destroy returned "${res.result}"`);
+        }
+        return;
+      } catch (err) {
+        throw this.unavailable(err);
+      }
+    }
+
     try {
-      await rm(this.localPath(key), { force: true });
+      await rm(full, { force: true });
     } catch (err) {
       throw this.unavailable(err);
     }

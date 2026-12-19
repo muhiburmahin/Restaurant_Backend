@@ -25,44 +25,6 @@ import { OrdersLifecycleCommands } from './orders-lifecycle.commands';
 import { OrdersPricingPresenter, type OrderContext } from './orders-pricing-presenter';
 import { OrdersQueries } from './orders-queries';
 
-/**
- * Round 44C — orders.expire-unpaid stage-cap alignment (same
- * accounting as rounds 43B reconcile / 43C gift-card jobs). The
- * sweep takes up to 100 candidates and cancelOrder refunds any
- * captured sibling payment synchronously: unbounded, one tick
- * could run 100 x (cancel transaction + refund loop) of Stripe
- * time, so the jobs runner abandoned the stage at its 5m cap
- * (JOB_TIMEOUT_MS, clamped to the remaining tick budget) while
- * the invocation kept running in the background.
- *
- * An order's cancellation now only STARTS inside
- * ORDER_EXPIRE_UNPAID_BUDGET_MS of the run starting (the first
- * eligible candidate always starts, so every run makes
- * progress), leaving room for that order's one in-flight refund
- * slice (STRIPE_CALL_WORST_CASE_MS) plus DB margin inside the
- * stage cap. Candidates past the budget are not touched at
- * all — no marker, no state change — so they stay exactly as
- * eligible next tick, oldest first as before; the deferred
- * count is logged and returned.
- *
- * Round 45B reassessment: orders now HAVE an outbox refund
- * backstop (order.refund_requested, enqueued in the cancel
- * transaction), and cancelOrder's inline attempt is itself
- * budget-capped (this job passes HTTP_INLINE_REFUND_BUDGET_MS
- * explicitly; the first slice always starts, the remainder
- * defers to the handler), so the 44C multi-sibling overshoot
- * residual is gone — a started order costs at most one
- * in-flight slice past the gate. The order-granularity gate is
- * kept anyway: it bounds cancel transactions / DB work per
- * tick, deferred candidates stay exactly as eligible next tick
- * oldest-first, and the arithmetic above is unchanged. Slice
- * deferral inside a started order is now safe precisely
- * because the backstop, not this sweep's candidate set, owns
- * the remainder. A stage starting late in a tick keeps the
- * usual min(JOB_TIMEOUT_MS, remaining tick) residual every
- * domain job has — bounded, with the in-flight guard absorbing
- * it.
- */
 /** Selection query + one started order's cancel/refund DB writes. */
 export const ORDER_EXPIRE_UNPAID_DB_MARGIN_MS = 30_000;
 export const ORDER_EXPIRE_UNPAID_BUDGET_MS =
@@ -313,10 +275,6 @@ export class OrdersCheckoutCommands {
         const codeRows = await tx.$queryRaw<Array<{ next: number }>>`
           SELECT COALESCE(MAX(substring(code from ${`^${codeRef('ORD')}-([0-9]+)`})::int), 999) + 1 AS next
           FROM "Order" WHERE code LIKE ${`${codeRef('ORD')}-%`}`;
-        // Human reference + random suffix (like reservations): the
-        // sequential part alone must not be an enumerable secret for
-        // guest lookup; phone is still required as well, and failed
-        // lookups are rate-limited per code sequence + phone.
         const code = `${codeRef('ORD')}-${String(codeRows[0]?.next ?? 1000).padStart(4, '0')}-${randomCodeSuffix(() => randomInt(0, 1_000_000) / 1_000_000)}`;
 
         const prepMinutes = Math.max(ctx.prepMinutesDefault, ...lines.map((l) => l.prepMinutes));

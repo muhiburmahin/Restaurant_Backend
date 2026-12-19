@@ -1,10 +1,5 @@
 import { MenuService } from './menu.service';
 
-/**
- * Round-3 perf: the public menu query selects only emitted columns
- * (never costPriceCents/version/timestamps) and an item that surfaces
- * twice (category + section-direct) is shaped once — same reference.
- */
 interface PublicMenuItemShape {
   availableNow: boolean;
   priceCents: number;

@@ -1,8 +1,3 @@
-/**
- * DELETE auth/me (round-4 S1): password confirmation, anonymize via the
- * shared customer scrub (which revokes every session), staff refused,
- * and the no-CustomersModule fallback still revokes sessions/tokens.
- */
 import { JwtService } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
 import { hashPassword } from './password.util';

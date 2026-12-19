@@ -1,18 +1,3 @@
-/**
- * Pure reservation-engine maths (unit-tested, no database):
- *  - America/New_York (or any IANA zone) wall-clock <-> UTC conversion
- *    that is DST-safe: spring-forward gap times are reported as
- *    non-existent, fall-back ambiguous times resolve to the FIRST
- *    occurrence.
- *  - Slot generation from service periods / opening hours.
- *  - Deposit rule ($25/guest for parties at/above the threshold and for
- *    deposit areas such as Chef's Counter — values come from policy).
- *  - Best-fit table assignment, including configured combinations:
- *    smallest sufficient capacity wins, single tables beat combinations
- *    at equal waste, so large tables stay free for large parties.
- *  - Cancellation / deposit-forfeit policy evaluation.
- */
-
 import { codeRef, restaurantTimezone } from '../../config/brand';
 
 /** Historical fallback; live default resolves via restaurantTimezone(). */

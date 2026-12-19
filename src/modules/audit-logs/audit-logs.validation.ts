@@ -1,16 +1,5 @@
-/**
- * Audit-log validation — checks the admin's filters when searching the audit
- * log (who did what, and when).
- */
 import { z } from 'zod';
 import { listQuerySchema } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring the audit-logs DTOs (strict unknown-key
- * rejection; same bounds/messages as class-validator). Optional body
- * fields accept null/undefined like @IsOptional(); list queries re-add
- * the skip/take values services read from PaginationDto.
- */
 
 export const auditLogQuerySchema = listQuerySchema({
   entityType: z.string({ required_error: "entityType is required", invalid_type_error: "entityType must be a string" }).max(100, { message: "entityType must be at most 100 characters" }).optional(),

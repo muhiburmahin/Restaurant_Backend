@@ -3,15 +3,6 @@ import { PublicContentService } from '../public-content/public-content.service';
 import { resolveRange } from '../reports/date-range';
 import { buildCsv } from './exports.service';
 
-/**
- * Round 20A: CSV/export residuals.
- * - Every CSV download starts with a UTF-8 BOM so Excel on Windows
- *   detects UTF-8 instead of mojibake-ing unicode guest names.
- * - csvSafeCell also neutralises leading | and % (formula starters in
- *   some spreadsheet apps, per CSV-injection checklists).
- * - A range preset supplied together with from/to wins (documented,
- *   behaviour unchanged); previous period is equal-duration.
- */
 describe('round20a csvSafeCell pipe/percent', () => {
   it('neutralises leading | and %, incl. after space/tab/CR', () => {
     expect(csvSafeCell('|2+5')).toBe("'|2+5");

@@ -1,14 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { PageMetaDto } from '../public-content/public-content-response.dto';
 
-/**
- * Promotion response DTOs (round 24C) — OpenAPI documentation of the
- * exact shapes returned by PromotionsService. Documentation only.
- * Admin reads/writes return the full PromoCode row; deletedAt is
- * always null there (soft-deleted rows are filtered out, and delete
- * itself returns only { deleted, id }).
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TS_EXAMPLE = '2026-12-18T00:00:00.000Z';
 
@@ -45,11 +37,6 @@ export class PromoCodeDeletedResponseDto {
   @ApiProperty({ example: ID_EXAMPLE }) id!: string;
 }
 
-/**
- * data of POST /public/promotions/validate on success. Rejections
- * are error-envelope responses (404 NOT_FOUND, otherwise 400) whose
- * details carry { reason }; validation never consumes usage.
- */
 export class ValidatePromoResponseDto {
   @ApiProperty({ enum: [true], example: true }) valid!: true;
   @ApiProperty({ example: 'WELCOME10' }) code!: string;

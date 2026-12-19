@@ -1,16 +1,4 @@
-/**
- * Reservation-notes validation — checks the staff notes attached to a
- * reservation (note text and note id).
- */
 import { z } from 'zod';
-
-/**
- * Round-8 Zod validation for admin reservation notes
- * (ReservationNote). Notes are internal-only staff annotations:
- * `isInternal` is forced server-side and is deliberately NOT an
- * accepted field — the strict schema rejects it (and any other
- * unknown key) so a client can never create a public note.
- */
 
 export const RESERVATION_NOTE_BODY_MAX = 2000;
 

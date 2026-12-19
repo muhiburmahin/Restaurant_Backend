@@ -1,10 +1,3 @@
-/**
- * Round-14 seed richness guard: the demo catalogue must stay full
- * (24+ dishes across sections, modifiers, allergens) and keep every
- * pre-round-14 slug/id so re-seeding an older DB converges instead
- * of duplicating. Pure-data assertions; DB counts are verified by
- * seeding a scratch database (see seed log line).
- */
 import {
   SEED_CAREERS,
   SEED_DISHES,

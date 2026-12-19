@@ -42,7 +42,6 @@ import {
 
 type RawBodyRequest = Request & { rawBody?: Buffer };
 
-
 @ApiTags('payments')
 @ApiExtraModels(PaymentIntentResponseDto)
 @ApiErrorEnvelopeResponses()
@@ -50,13 +49,6 @@ type RawBodyRequest = Request & { rawBody?: Buffer };
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
-  /**
-   * Stripe webhook. Public by necessity (Stripe cannot log in) but
-   * signature-verified against the raw body whenever a webhook secret
-   * is configured; labelled stub mode otherwise. The raw body is
-   * deliberately NOT Zod/class-validator parsed before signature
-   * verification — no @Body() pipe on this route, ever.
-   */
   @Public()
   @HttpCode(HttpStatus.OK)
   @ApiOkTypedEnvelopeResponse(StripeWebhookResponseDto)
@@ -75,9 +67,6 @@ export class PaymentsController {
   @ApiOkTypedEnvelopeResponse(PaymentStatusResponseDto)
   @Get('payments/:id/status')
   @ApiOperation({ summary: 'Guest-safe payment status by payment id' })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
   status(@Param('id', new ZodValidationPipe(paymentIdParamSchema)) id: string) {
     return this.payments.getStatus(id);

@@ -1,4 +1,3 @@
-/** Round 17C adversarial: table combinations, slot duration, party bounds. */
 import { assignBestFit, generateSlots, type TableCandidate } from './reservation-engine';
 import {
   availabilitySchema, createReservationSchema, modifyReservationSchema,

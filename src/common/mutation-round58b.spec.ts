@@ -1,25 +1,3 @@
-/**
- * Round 58B: mutation pass #3 over the rounds 55-57 changes
- * (aggregate authority, perf guards, residual payload/clock
- * hardening, jobs staleness + export/anonymize, display caps).
- *
- * 27 mutants were applied one at a time against the targeted
- * suites: 20 killed, 7 survived (M01 identity strip, M07 gift
- * applied-total cap, M08 birthday dedupe fallback, M11 refund
- * ledger binding, M12 deposit/party/date payload deletes, M19
- * export finalize CAS, M20 export advisory lock). Six were
- * mock-fidelity / assertion gaps — the targeted fakes ignored
- * the mutated predicate or never asserted the leaked variable —
- * so the killing tests below use fakes that honour the
- * where/status shapes Prisma would, and assert the variables
- * the mutants leak. M07 is an equivalent mutant: capping
- * giftRefundAppliedCents at the refunded total vs trusting an
- * over-total value both yield delta <= 0, no clawback, and the
- * same fully-refunded disable branch; the applied total is
- * only rewritten when delta > 0, so no observable behaviour
- * distinguishes them. Its test below pins that boundary
- * semantics instead of pretending to kill it.
- */
 import { GiftCardsPurchaseCommands } from '../modules/gift-cards/gift-cards-purchase.commands';
 import { LoyaltyService } from '../modules/loyalty/loyalty.service';
 import { NotificationsOutboxService } from '../modules/notifications/notifications-outbox.service';

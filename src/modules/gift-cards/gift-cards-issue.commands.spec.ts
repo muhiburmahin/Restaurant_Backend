@@ -1,13 +1,3 @@
-/**
- * Round 19B: gift-card direct delivery email interpolated
- * buyer-controlled recipientName/senderName/message verbatim — a
- * name with newlines injected extra paragraphs/links into mail
- * from the restaurant's own sender to the recipient (the round-17B
- * greetingName hole). Names are collapsed like greetingName; the
- * message keeps its line breaks but loses control/bidi chars and
- * is length-capped at composition time (rows written through any
- * path — purchase 500, corporate 2000, admin — are safe).
- */
 import { Logger } from '@nestjs/common';
 import { GiftCardsIssueCommands } from './gift-cards-issue.commands';
 

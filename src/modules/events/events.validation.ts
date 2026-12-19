@@ -1,17 +1,6 @@
-/**
- * Events validation — checks event, ticket-tier and booking requests before
- * they reach the service.
- */
 import { z } from 'zod';
 import { enumSchema, listQuerySchema, strictObject } from '../../common/validation/zod-helpers';
 import { isSafeImageUrl } from '../../common/utils/security.util';
-
-/**
- * Round-7 Zod schemas mirroring the events DTOs (strict unknown-key
- * rejection; same bounds/messages as class-validator). Optional body
- * fields accept null/undefined like @IsOptional(); list queries re-add
- * the skip/take values services read from PaginationDto.
- */
 
 export const bookEventSchema = strictObject({
   tierId: z.string({ required_error: "tierId is required", invalid_type_error: "tierId must be a string" }).min(1, { message: "tierId must not be blank" }).max(128, { message: "tierId must be at most 128 characters" }).nullable().optional(),

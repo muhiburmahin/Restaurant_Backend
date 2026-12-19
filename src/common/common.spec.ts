@@ -50,7 +50,6 @@ describe('error envelope', () => {
       success: false,
       statusCode: 409,
       code: 'CONFLICT',
-      // Round 8: errorCode aliases code; path/timestamp always present.
       errorCode: 'CONFLICT',
       message: 'Already exists.',
       details: { field: 'email' },
@@ -202,7 +201,6 @@ describe('log redaction', () => {
     expect(out.password).toBe('[REDACTED]');
     expect((out.nested as Record<string, unknown>).refreshToken).toBe('[REDACTED]');
     expect((out.nested as Record<string, unknown>).keep).toBe(1);
-    // Round-6: email is PII and no longer survives into logs.
     expect(out.email).toBe('[REDACTED]');
   });
 });

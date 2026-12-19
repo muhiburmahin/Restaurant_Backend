@@ -22,20 +22,6 @@ import {
   MetricsService,
 } from '../observability/observability';
 
-/**
- * The one error envelope for the whole API (round 8 adds `path`,
- * `timestamp` and `errorCode`; every pre-existing field keeps its name,
- * type and meaning, so older clients are unaffected):
- *
- *   { success:false, statusCode, code, errorCode, message,
- *     details?, requestId, path, timestamp }
- *
- * `errorCode` is an alias of `code` (identical value) for clients that
- * follow the `errorCode` naming convention. `path` is the request path
- * with the query string stripped and guest lookup codes masked
- * (safePath) — never the raw URL. `timestamp` is ISO-8601 UTC.
- * Full status/code contract: docs/api/http-status.md.
- */
 export interface ErrorEnvelope {
   success: false;
   statusCode: number;
@@ -77,12 +63,6 @@ const TIMEOUT_NETWORK_CODES = new Set([
   'UND_ERR_BODY_TIMEOUT',
 ]);
 
-/**
- * SMTP (nodemailer) failure codes: the mail provider could not complete
- * the send. EAUTH is a server-side credential/config failure, ECONNECTION
- * / ESOCKET a transport failure — both are provider failures (502), never
- * a bare 500 and never the raw SMTP text (which can echo addresses).
- */
 const SMTP_PROVIDER_CODES = new Set([
   'EAUTH',
   'ECONNECTION',
@@ -92,11 +72,6 @@ const SMTP_PROVIDER_CODES = new Set([
   'ESTREAM',
 ]);
 
-/**
- * Local filesystem failures that mean "storage is unavailable right now"
- * (round 12: disk full on uploads surfaced as 500 INTERNAL_ERROR, which
- * clients/operators read as a code bug, not a retryable capacity outage).
- */
 const STORAGE_UNAVAILABLE_CODES = new Set([
   'ENOSPC',
   'EDQUOT',
@@ -112,11 +87,6 @@ function stringField(exception: unknown, field: string): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-/**
- * Error code of the exception or its `cause` (undici/fetch wraps the
- * socket error: TypeError "fetch failed" with cause.code=ECONNREFUSED —
- * without unwrapping, an SMS/provider outage fell through to 500).
- */
 function errorCodeOf(exception: unknown): string | undefined {
   const direct = stringField(exception, 'code');
   if (direct) return direct;
@@ -159,9 +129,6 @@ function mapException(exception: unknown, requestId: string): CoreEnvelope {
         requestId,
       };
     }
-    // One validation details shape (Round-3 finding 6): service
-    // validationError { field } and pipe [{ field, messages[] }] both
-    // leave as [{ field, messages[] }]. Other codes pass through.
     const details =
       exception.code === ErrorCodes.VALIDATION_ERROR
         ? normalizeValidationDetails(exception.details, exception.message)
@@ -239,13 +206,6 @@ function mapException(exception: unknown, requestId: string): CoreEnvelope {
         requestId,
       };
     }
-    // Round-16 fuzz: client-input Prisma errors that escaped the Zod
-    // layer (value too long for the column, out-of-range / too-large
-    // number, invalid value, input error, inconsistent column data,
-    // query-parameter limit from a huge items array, check/null/
-    // missing-value constraint) are the caller's data, not a server
-    // bug — they used to fall through to 500 INTERNAL_ERROR. Static
-    // message: Prisma's text names columns/values.
     if (
       [
         'P2000', 'P2004', 'P2006', 'P2007', 'P2011', 'P2012', 'P2013',
@@ -272,12 +232,6 @@ function mapException(exception: unknown, requestId: string): CoreEnvelope {
       };
     }
     if (exception.code === 'P2010') {
-      // Raw query failed (round 19C): the $queryRaw paths (outbox
-      // claim, gift-card issuance) surface Postgres errors here, and
-      // they used to fall through to 500. Classify by the underlying
-      // SQLSTATE in meta: unique/FK conflicts are the caller's 409,
-      // check/not-null/invalid-input are 400, anything else is the
-      // database being unavailable. Static messages throughout.
       const pgCode = (exception.meta as { code?: unknown } | undefined)?.code;
       if (pgCode === '23505' || pgCode === '23503') {
         return {
@@ -324,10 +278,6 @@ function mapException(exception: unknown, requestId: string): CoreEnvelope {
     }
   }
 
-  // Prisma infrastructure failures -> 503 (never leak internals).
-  // UnknownRequestError is the DB layer failing in a way Prisma could
-  // not classify (connection dropped mid-query etc.) — retryable 503,
-  // not a 500 code-bug signal (round 12).
   if (
     exception instanceof Prisma.PrismaClientInitializationError ||
     exception instanceof Prisma.PrismaClientRustPanicError ||
@@ -351,10 +301,6 @@ function mapException(exception: unknown, requestId: string): CoreEnvelope {
     };
   }
 
-  // Stripe SDK errors (duck-typed by name to avoid coupling the filter).
-  // Card declines are the client's problem (402); a connection failure
-  // is a provider timeout (504); every other Stripe failure is a
-  // provider failure (502). See docs/api/http-status.md.
   const errName = stringField(exception, 'name');
   if (errName && errName.startsWith('Stripe')) {
     if (errName === 'StripeCardError') {
@@ -407,11 +353,6 @@ function mapException(exception: unknown, requestId: string): CoreEnvelope {
       requestId,
     };
   }
-  // Body-parser / multer failures. body-parser (http-errors) tags its
-  // errors with `type`, multer with `code` — check both. (Round 8:
-  // `entity.too.large` was previously only checked against `code`,
-  // which body-parser never sets, so a live oversized JSON body fell
-  // through to 500 instead of 413.)
   const errCode = errorCodeOf(exception);
   const errType = stringField(exception, 'type');
   if (
@@ -438,8 +379,6 @@ function mapException(exception: unknown, requestId: string): CoreEnvelope {
     };
   }
   if (errType === 'request.aborted' || errType === 'request.size.invalid') {
-    // Client went away mid-body / sent a bogus Content-Length
-    // (round 19C): the caller's request, not a 500.
     return {
       success: false,
       statusCode: HttpStatus.BAD_REQUEST,
@@ -454,8 +393,6 @@ function mapException(exception: unknown, requestId: string): CoreEnvelope {
       exception.message,
     )
   ) {
-    // Busboy (multer's parser) malformed-multipart errors carry no
-    // code/type (round 19C); they are client input, not a 500.
     return {
       success: false,
       statusCode: HttpStatus.BAD_REQUEST,
@@ -484,12 +421,6 @@ function mapException(exception: unknown, requestId: string): CoreEnvelope {
     };
   }
 
-  // Upstream/provider network failures that escaped a service-level
-  // catch (SMTP/SMS/S3/fetch): timeouts are 504, other connection
-  // failures are 502 — never a bare 500, never the raw error text.
-  // Database failures are handled above as 503 DATABASE_UNAVAILABLE,
-  // so a raw socket code here is not the database. AbortSignal.timeout
-  // surfaces as a DOMException named TimeoutError.
   if (
     errName === 'TimeoutError' ||
     (errCode !== undefined && TIMEOUT_NETWORK_CODES.has(errCode))
@@ -557,19 +488,9 @@ function mapException(exception: unknown, requestId: string): CoreEnvelope {
         message = b.message;
       }
     }
-    // Nest's route-not-found message is `Cannot GET /path?query` — it
-    // echoes the raw URL, including query tokens and guest lookup
-    // codes in the path. Never reflect it (round 8 live check).
     if (status === HttpStatus.NOT_FOUND && /^Cannot [A-Z]+ \//.test(message)) {
       message = 'The requested route was not found.';
     }
-    // Body-parser JSON failures reach here wrapped as a 400
-    // HttpException carrying the raw parser message; normalise it to
-    // the same wording as the SyntaxError branch above.
-    // Nest's throttler throws "ThrottlerException: Too Many Requests"
-    // — an internal class name, not a user message. Emit the wording
-    // the OpenAPI 429 example already promises (round 29C). A custom
-    // 429 message from our own code is preserved.
     if (
       status === 429 &&
       (/^ThrottlerException:/.test(message) || message === 'Too Many Requests')
@@ -585,9 +506,6 @@ function mapException(exception: unknown, requestId: string): CoreEnvelope {
       message = 'Request body is not valid JSON.';
     }
     if (status >= 500) {
-      // Keep the status and give it its own code (round 8: a thrown
-      // 502/503/504 used to collapse to INTERNAL_ERROR). Message stays
-      // generic — internals are never echoed.
       const code: ErrorCode =
         status === HttpStatus.BAD_GATEWAY
           ? ErrorCodes.BAD_GATEWAY

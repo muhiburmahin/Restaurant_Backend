@@ -1,21 +1,8 @@
-/**
- * Reservations validation — checks availability, booking, change and lookup
- * requests before they reach the service.
- */
 import { z } from 'zod';
 import {
   formatBoundValue,
   formatCharBound,
 } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring reservations.dto.ts. Every object is
- * .strict(): unknown keys are rejected with a field-level envelope
- * error (see ZodValidationPipe). Query ints accept the raw query
- * string form as well as the number the global class-validator pipe
- * (which runs first) produces; list queries re-add the skip/take
- * getters the service reads from PaginationDto.
- */
 
 const str = (field: string, max: number, min = 0) =>
   z

@@ -3,30 +3,9 @@ import { AppError } from '../../common/errors/app-error';
 import { providerMatchesEvent } from './webhook-logic';
 import { PaymentsCollaborator } from './payments-shared';
 
-/**
- * State application: mark captured/failed exactly once (status
- * compare-and-swap inside the transaction, purpose side effects in the
- * same transaction, auto-refund via the refund port). Moved verbatim
- * from PaymentsService (round-10 split).
- *
- * Round 50B payload strip: settlement payloads carry ids/numbers/
- * dates only — no order/reservation code (guest credential), no
- * guest name/phone/email, no providerRef. The notifications
- * handler DB-derives recipient/name/code from the aggregate row
- * when absent (round 49B), and the gift-cards handler reads only
- * paymentId. amountCents stays: it is this payment's snapshot
- * (the duplicate/after-cancel templates render {amount}, which
- * the aggregate row cannot derive — order total differs), and
- * source stays as internal provenance (fixed internal strings,
- * never guest free text).
- */
 export class PaymentsSettlement extends PaymentsCollaborator {
   // ------------------------------------------------- state application
 
-  /**
-   * Mark captured + run purpose side effects, atomically and exactly
-   * once (status compare-and-swap inside the transaction).
-   */
   async applySucceeded(paymentId: string, source: string): Promise<boolean> {
     const result = await this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findUnique({ where: { id: paymentId } });

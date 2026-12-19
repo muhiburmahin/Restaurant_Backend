@@ -97,15 +97,6 @@ export class GuestBookingActionDto {
   @IsEmail() guestEmail!: string;
 }
 
-/**
- * Event booking response DTOs (round 22B) — exact shapes of
- * EventsBookingService.book / guestPaymentIntent. Documentation
- * only. Enum values mirror prisma/schema.prisma
- * (EventBookingStatus); paymentStatus is the PaymentStatus enum,
- * reused from payments.dto.ts. NOTE: payment here is a 4-field
- * SUBSET of PaymentIntentResponseDto (no status/amountCents/
- * currency) — do not type it as the full DTO.
- */
 export const EVENT_BOOKING_STATUS_VALUES = [
   'CONFIRMED', 'WAITLISTED', 'CANCELLED', 'ATTENDED', 'NO_SHOW',
   'PENDING_PAYMENT',
@@ -122,10 +113,6 @@ export class EventBookingPaymentResponseDto {
   @ApiProperty({ example: false, description: 'True when no Stripe key is configured: demo intent only' }) stub!: boolean;
 }
 
-/**
- * data of POST /public/events/:id/bookings. payment is null for
- * free RSVPs and waitlisted bookings.
- */
 export class CreateEventBookingResponseDto {
   @ApiProperty({ example: 'EO-EVT-1001', description: 'Human booking reference (EO-RSVP-… for free events)' }) reference!: string;
   @ApiProperty({ example: 'clx1a2b3c0000abcd1234efgh' }) bookingId!: string;

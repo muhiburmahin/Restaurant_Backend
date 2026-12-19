@@ -1,8 +1,3 @@
-/**
- * Auth service — the front door for accounts: register, log in, refresh, log
- * out, verify email and reset password. The detailed steps live in the
- * auth-*.ts helper files.
- */
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -23,17 +18,6 @@ export {
   type PublicUser,
 } from './auth-session';
 
-/**
- * AuthService — facade over the round-11 split collaborators:
- * - AuthSession: token issuing, public-user projection, lockout.
- * - AuthCredentials: register / login / refresh / logout.
- * - AuthEmailTokens: password-reset + email-verification flows.
- * - AuthAccount: profile / password change / delete-me.
- *
- * Public API and constructor are identical to the pre-split service;
- * collaborators are composed here (not Nest providers) sharing the
- * same Prisma/JWT/config/email instances and logger.
- */
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);

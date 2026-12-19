@@ -3,11 +3,6 @@ import {
   StripeService,
 } from '../../integrations/stripe/stripe.service';
 
-/**
- * Round 20B — the Stripe client must send an explicitly pinned API
- * version, equal to the stripe@17.5.0 default it replaces, so an SDK
- * upgrade cannot silently change live payment-call semantics.
- */
 describe('stripe apiVersion pin (round 20B)', () => {
   function serviceWithKey(): StripeService {
     const config = {

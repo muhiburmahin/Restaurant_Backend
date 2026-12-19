@@ -1,12 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-/**
- * Health response DTOs (round 24D) — OpenAPI documentation of
- * HealthController. Documentation only. The 503 readiness failure
- * keeps the error envelope (migration names only, never checksums
- * or connection details).
- */
-
 const TS = '2026-12-18T00:00:00.000Z';
 
 /** data of GET /health/live (outside the /api/v1 prefix). */

@@ -1,8 +1,3 @@
-/**
- * Unit tests for the audit fix batch (remaining modules + seed).
- * Pure helpers only — no DB. Covers findings 1,4,8,11,12,14,15,17,18
- * and the medium items that are pure functions.
- */
 import {
   assertEnumFilter, normalizePhoneE164, parseReferenceSuffix,
   phoneVariants, redactAuditValue,
@@ -32,7 +27,6 @@ describe('audit redaction (finding 15)', () => {
     expect(out.apiToken).toBe('[redacted]');
     expect(out.email).not.toContain('jane.doe');
     expect(String(out.phone)).not.toContain('555-0123');
-    // Round 13: free-text note fields are guest-writable PII channels.
     expect(out.note).toBe('[redacted]');
   });
 });

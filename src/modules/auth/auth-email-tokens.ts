@@ -1,5 +1,3 @@
-/** Password-reset and email-verification token flows + their
- * emails (round-11 split from AuthService). */
 import { HttpStatus, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { User } from '@prisma/client';
@@ -12,15 +10,6 @@ import { restaurantName } from '../../config/brand';
 import { DAY_MS, HOUR_MS, expiryFromNow, generateOpaqueToken, hashToken } from './token.util';
 import { TOKEN_EMAIL_COOLDOWN_MS, WELCOME_POINTS } from './auth-session';
 
-/**
- * Round 17B: a stored firstName is attacker-controlled at registration
- * (registering someone else's email) and was interpolated into the
- * greeting of official verification/reset/invite mail verbatim — a
- * name containing newlines could inject extra paragraphs and links
- * into mail from the restaurant's own sender. Collapse every control
- * character (CR/LF included) to a single space at composition time, so
- * rows created through any path are safe.
- */
 export function greetingName(firstName: string): string {
   const cleaned = firstName
     // eslint-disable-next-line no-control-regex -- intentional control-char stripping

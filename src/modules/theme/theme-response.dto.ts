@@ -1,17 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { BODY_FONTS, HEADING_FONTS, THEME_PRESET_KEYS } from './theme.validation';
 
-/**
- * Public theme response DTOs (round 22A) — OpenAPI documentation of
- * ThemeService.getPublicTheme() (GET /public/theme).
- * Documentation only; nothing here runs at request time.
- *
- * Colours are normalised to uppercase #RRGGBB on write and re-validated
- * on read (theme.validation.ts), so the pattern is uppercase-only.
- * Fonts and preset keys reuse the validation allowlists directly, so
- * the documented enums can never drift from what the API accepts.
- */
-
 const HEX_PATTERN = '^#[0-9A-F]{6}$';
 
 /** The theme value itself: seven colours + heading/body fonts. */
@@ -127,10 +116,6 @@ export class AdminThemeFontsDto {
   body!: Array<(typeof BODY_FONTS)[number]>;
 }
 
-/**
- * data of GET/PUT /admin/theme and POST /admin/theme/preset/:key
- * (round 24B): the public payload plus the font allowlists.
- */
 export class AdminThemeResponseDto extends PublicThemeResponseDto {
   @ApiProperty({ type: AdminThemeFontsDto })
   fonts!: AdminThemeFontsDto;

@@ -1,25 +1,3 @@
-/**
- * Round 48B: deposit-refund payload minimization (the round-47C
- * order-refund defect, residual surface).
- *
- * The reservation.deposit_refund_requested payload carried trusted
- * amountCents/forfeitCents/heldAfterCents plus the free-text
- * cancel/no-show reason. A reason containing the guest's
- * email/phone/name could make anonymize's identity scan
- * dead-letter the event and strand the deposit, and the amounts
- * were only capped by refundable slices (stacked modify+cancel
- * episodes could sum past the forfeit).
- *
- * Now payloads are minimal ({reservationId, actorId?,
- * idempotencyKey}) and the handler re-derives everything from DB
- * state persisted in the enqueueing transaction: captured
- * payments, succeeded/pending refunds, the deposit-forfeit ledger
- * events, depositRequiredCents and status. Legacy in-flight
- * payloads still process — their amount/reason/forfeit/held
- * fields are ignored — and deferral/enqueue copies strip them.
- * The forfeit ledger event likewise no longer carries the
- * free-text reason (its amountCents is the ledger and stays).
- */
 import { Logger } from '@nestjs/common';
 import { readFileSync } from 'fs';
 import { join } from 'path';

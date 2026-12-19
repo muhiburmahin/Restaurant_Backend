@@ -7,24 +7,6 @@ import {
   ResolvedRangeDto,
 } from '../dashboard/dashboard.dto';
 
-/**
- * Reports response DTOs (round 23B) — OpenAPI documentation of the
- * exact objects ReportsService returns for the five admin reports.
- * Documentation only; nothing here runs at request time.
- *
- * Every report endpoint requires reports.read, so no field is
- * stripped per-caller here — except top-spender emails in the
- * customers report, which are null (present but masked) without
- * customers.read. Facet arrays (byStatus/bySource/byPurpose/...)
- * come from groupBy: only combinations present in the range appear,
- * they are not zero-filled. Daily series likewise contain only days
- * that have rows.
- *
- * Enum values mirror prisma/schema.prisma; spelled out instead of
- * imported so the DTO file stays free of a Prisma-client dependency,
- * matching auth-response.dto.ts style.
- */
-
 export const RESERVATION_SOURCE_VALUES = [
   'DIRECT_WEB', 'PHONE', 'GOOGLE', 'WALK_IN', 'ADMIN',
 ] as const;

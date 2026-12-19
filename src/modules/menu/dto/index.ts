@@ -1,5 +1,3 @@
-// Menu DTOs, split by area under ./dto/ (round 9).
-// This barrel keeps every existing `./dto` import working unchanged.
 export { isSafeImageUrl, IsSafeImageUrl } from './shared';
 export * from './public.dto';
 export * from './public-response.dto';

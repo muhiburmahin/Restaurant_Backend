@@ -1,21 +1,3 @@
-/**
- * Round-46C retention audit regressions.
- *
- * cleanupExpired gained bounded retention for the four clear
- * unbounded-operational tables: terminal NotificationLog rows,
- * terminal file-less ExportJob rows, EXPIRED/REVOKED Invitations,
- * and accepted legacy StaffInvites — all at 90d, the dedupe-proof
- * TTL precedent, so every window outlives its consumers' lookbacks
- * (dedupe claims, payment.alert body dedupe, refund reconciliation
- * 30d + 24h alert throttle, export file expiry 7d, outbox SENT
- * 30d). Rows a consumer can still act on (QUEUED/FAILED logs,
- * export rows still pointing at a file, PENDING/ACCEPTED invites)
- * are excluded by status/state, not just age — pinned below
- * against an in-memory fake that evaluates the where clauses.
- * StripeEvent / outbox DEAD_LETTER / AuditLog / UploadAsset /
- * ConsentRecord retention stays an owner decision (documented in
- * jobs.service.ts); nothing here deletes them.
- */
 import {
   EXPORT_JOB_RETENTION_MS,
   INVITATION_RETENTION_MS,
@@ -52,7 +34,6 @@ const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date('2026-12-18T12:00:00Z');
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * DAY);
 
-/** Evaluate the where shapes cleanup uses (see round-38B spec). */
 function matches(row: Row, where: Rec): boolean {
   return Object.entries(where).every(([key, cond]) => {
     if (key === 'OR') {

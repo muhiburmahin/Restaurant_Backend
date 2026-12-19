@@ -1,4 +1,3 @@
-/** Round 17C adversarial: promotion guards, capacity growth, event cancel. */
 import { EventsService } from './events.service';
 import { bookEventSchema } from './events.validation';
 

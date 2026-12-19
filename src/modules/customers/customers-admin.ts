@@ -1,5 +1,3 @@
-/** Admin customer list/detail/create/update + segment rules
- * (round-11 split from CustomersService). */
 import { randomUUID } from 'crypto';
 import { Prisma, type ConsentType } from '@prisma/client';
 import { parseSort } from '../../common/dto/list-query.dto';

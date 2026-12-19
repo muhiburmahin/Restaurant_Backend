@@ -1,13 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { PageMetaDto } from '../public-content/public-content-response.dto';
 
-/**
- * Media response DTOs (round 24D) — OpenAPI documentation of
- * MediaService.present (UploadAsset row minus publicId, the storage
- * key, plus publicUrl). Documentation only. The file bytes are the
- * ApiFileDownloadResponse route.
- */
-
 const TS = '2026-12-18T00:00:00.000Z';
 
 /** data of POST /admin/media/upload (201) and list items. */

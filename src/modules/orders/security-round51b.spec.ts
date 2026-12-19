@@ -1,33 +1,3 @@
-/**
- * Round 51B: creation-side payload strips (orders/reservations).
- *
- * Rounds 49B/50B made every money/notification handler DB-derive,
- * but the creation sites still snapshotted identity into outbox
- * payloads:
- * - loyalty.earn_reservation {reservationId,userId,depositCreditCents}
- *   and loyalty.earn_order {orderId,code,userId,points,balanceAfter}
- *   — both handlers ignore the payload (50B); now ids only, so the
- *   order code credential no longer sits in a stored payload.
- * - order.created {code,guest PII,items notes,allergyNote},
- *   order.cancelled {code,guest PII,...} and
- *   order.status_changed {code,guest PII,pickupCode} — the
- *   notifications handler DB-derives recipient/name/code/
- *   totalCents from the Order row (resolveAggregate), so code +
- *   guest identity are stripped; an anonymized row now resolves
- *   to no recipient instead of mailing/texting the snapshot, and
- *   anonymize's identity scan cannot dead-letter these events.
- *   items/allergyNote were provably unused (no template renders
- *   them; handler never reads them) and are stripped too.
- *
- * Kept + documented residuals at the time (handler did not
- * DB-derive them): order.cancelled `reason` and
- * order.status_changed `pickupCode` — both stripped in round
- * 52B once resolveAggregate('Order') learned to derive them
- * (see security-round52b.spec.ts; the scans below now pin the
- * stripped shape). The numeric/enum/schedule facts
- * (totalCents, giftCardRestoredCents, pointsRestored, type,
- * paymentStatus, promisedAt, from/toStatus) remain.
- */
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { NotificationsOutboxService } from '../notifications/notifications-outbox.service';
@@ -70,8 +40,6 @@ describe('round51B creation payload minimization (source scan)', () => {
     const slice = enqueueSlice(lifecycle, 'order.cancelled');
     expect(slice).not.toMatch(IDENTITY_KEYS);
     expect(slice).toContain('orderId: id');
-    // Round 52B: reason stripped (handler derives {reason} from
-    // cancelReason); numeric facts stay.
     expect(slice).not.toMatch(/^\s+reason[,:]/m);
     expect(slice).toContain('giftCardRestoredCents');
     expect(slice).toContain('pointsRestored: order.pointsRedeemed');
@@ -81,8 +49,6 @@ describe('round51B creation payload minimization (source scan)', () => {
     const slice = enqueueSlice(lifecycle, 'order.status_changed');
     expect(slice).not.toMatch(IDENTITY_KEYS);
     expect(slice).toContain('toStatus: to');
-    // Round 52B: pickupCode stripped (handler derives it from
-    // the row, visible-status gated).
     expect(slice).not.toMatch(/^\s+pickupCode:/m);
   });
 

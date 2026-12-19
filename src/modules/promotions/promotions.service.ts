@@ -1,7 +1,3 @@
-/**
- * Promotions service — admins manage promo codes and guests check a code
- * before paying.
- */
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Prisma, PromoType } from '@prisma/client';
 import { AppError, ErrorCodes } from '../../common/errors/app-error';

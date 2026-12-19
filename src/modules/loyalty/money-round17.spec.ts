@@ -1,11 +1,3 @@
-/**
- * Round 17D money adversarial regressions (loyalty):
- *  - the birthday job scanned an unordered take:5000 window, so past
- *    5,000 members with birthdays the same profiles were rescanned
- *    every run and later members never received the reward;
- *  - pointsToNextReward read 0 at a zero balance (0 % block === 0),
- *    telling a member with nothing that no points are needed.
- */
 import { LoyaltyService } from './loyalty.service';
 
 type Rec = Record<string, unknown>;

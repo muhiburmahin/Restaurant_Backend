@@ -1,10 +1,3 @@
-/**
- * Round 30C mutation survivors (gift cards): exact-boundary cases the
- * targeted suites did not pin — expiry instant, zero balance on an
- * ACTIVE card, restore-clamp headroom sign, redeeming the exact full
- * balance. Each assertion is exact cents/status so flipping the
- * comparison operator in the source fails here.
- */
 import { clampRestoreCents, isGiftCardSpendable } from './gift-card-money';
 import { applyRedemption } from './gift-cards.shared';
 

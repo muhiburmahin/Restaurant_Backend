@@ -1,8 +1,3 @@
-/**
- * Gift-cards service — the front door for gift cards: buy, check balance,
- * redeem, corporate orders and admin actions. The detailed steps live in the
- * gift-cards-*.commands.ts files.
- */
 import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ListQueryDto } from '../../common/dto/list-query.dto';
@@ -35,8 +30,6 @@ import type {
   UpdateGiftCardDesignDto,
 } from './gift-cards.dto';
 
-// Public names that lived in this file before the round-10 split;
-// re-exported so existing imports (controllers, specs) are unchanged.
 export {
   GIFT_CARD_DEFAULTS,
   applyAdjustment,
@@ -44,14 +37,6 @@ export {
   type GiftCardConfig,
 } from './gift-cards.shared';
 
-/**
- * GiftCardsService — facade over the split collaborators:
- * - GiftCardContext: stored config + HMAC key.
- * - GiftCardsPurchaseCommands: catalogue, orders, purchase refunds.
- * - GiftCardsIssueCommands: issuance from paid payments, delivery.
- * - GiftCardsRedeemCommands: balance, redeem, refund redemption.
- * - GiftCardsAdminCommands: admin list/issue/adjust/designs/config.
- */
 @Injectable()
 export class GiftCardsService implements OnModuleInit {
   private readonly logger = new Logger(GiftCardsService.name);
@@ -76,53 +61,27 @@ export class GiftCardsService implements OnModuleInit {
     this.admin = new GiftCardsAdminCommands(prisma, this.context, this.issue);
   }
 
-  // Round 37C: re-init guard. Jobs register by name (overwrite),
-  // but outbox handlers are fresh closures each init and dedupe
-  // only by identity — a second init double-delivered every event.
   private jobsInitialized = false;
 
   onModuleInit(): void {
     if (this.jobsInitialized) return;
     this.jobsInitialized = true;
-    // Issuance happens ONLY when payment is confirmed via the outbox.
-    // Round 42B: explicit timeout covering the bounded handler
-    // worst case (tx + inline delivery budget + one single-
-    // attempt send + DB margin; see gift-cards-issue.commands).
-    // Handler-path mail is single-attempt because a failure
-    // lands on the delivery row for the resend job, and cards
-    // past the inline budget defer to that job — so quantity-20
-    // orders no longer get abandoned mid-loop at the 30s default.
     this.outbox?.registerHandler('gift-card.purchase.paid', async (event) => {
       const payload = event.payload as { paymentId?: string };
       const paymentId = payload.paymentId ?? event.aggregateId;
       await this.issueFromPaidPayment(paymentId, {
-        // Round 55B: aggregate is the card (or the payment before
-        // issuance); the payload paymentId is linkage by design,
-        // validated against the payment row in the handler so a
-        // poisoned payload cannot issue another guest's order.
         aggregateId: event.aggregateId,
         inlineDeliveryBudgetMs:
           GIFT_CARD_HANDLER_INLINE_DELIVERY_BUDGET_MS,
         emailMaxAttempts: 1,
-        // Round 54B: forward the drain's DB-anchored nowAt so
-        // scheduled-delivery/expiry decisions judge on the DB
-        // clock, not this instance's (round 53B contract).
         nowAt: event.nowAt,
       });
     }, { timeoutMs: GIFT_CARD_PAID_HANDLER_TIMEOUT_MS });
     this.jobs?.register('gift-cards.scheduled-delivery', async (now) => {
       await this.deliverDue(now);
     });
-    // Refunded/chargeback purchases must not leave spendable cards.
-    // DB-only, but the transaction worst case equalled the 30s
-    // default handler timeout (round 42B) — explicit headroom.
     this.outbox?.registerHandler('gift-card.purchase.refunded', async (event) => {
       const payload = event.payload as { paymentId?: string };
-      // Round 55B: same linkage validation as the paid handler —
-      // aggregate card/payment must match the payload payment's
-      // own linkage, or the clawback would disable another
-      // guest's cards. Payload amountCents/totalRefundedCents are
-      // never read: clawback derives from DB refund rows.
       if (payload.paymentId) {
         await this.handlePurchaseRefunded(payload.paymentId, event.aggregateId);
       }

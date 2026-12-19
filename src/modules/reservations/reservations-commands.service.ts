@@ -1,7 +1,3 @@
-/**
- * Reservations commands service — creates, changes and cancels bookings for
- * guests and staff, applying the cancellation policy.
- */
 import { HttpStatus, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomInt } from 'crypto';
@@ -52,14 +48,6 @@ import type {
   ModifyReservationDto,
 } from './reservations.dto';
 
-/**
- * Guest/admin booking writes: create, cancel (guest + shared admin
- * path) and modify. Internal collaborator of ReservationsService.
- * Transaction boundaries, advisory/row lock ordering and CAS guards
- * are exactly as they were in the pre-split service: date locks are
- * taken before config load, deposit money moves via outbox rows
- * enqueued in the same transaction and attempted after commit.
- */
 export class ReservationsCommandsService {
   constructor(
     private readonly prisma: PrismaService,

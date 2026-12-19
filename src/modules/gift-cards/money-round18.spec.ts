@@ -1,13 +1,3 @@
-/**
- * Round 18B money residuals (gift cards):
- *  - admin issue / corporate batch had no idempotency and issued
- *    card-by-card with delivery interleaved: a partial failure plus a
- *    retry re-issued the whole batch (duplicate spendable liability).
- *    Issuance must be atomic (all cards or none, delivery after
- *    commit, best-effort) and an Idempotency-Key must replay the
- *    original batch instead of issuing a second one — without ever
- *    persisting the one-time redemption secret in the replay record.
- */
 import { Logger } from '@nestjs/common';
 import { GiftCardsAdminCommands } from './gift-cards-admin.commands';
 import { GiftCardsIssueCommands } from './gift-cards-issue.commands';

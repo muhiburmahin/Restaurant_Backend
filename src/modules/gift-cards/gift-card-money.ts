@@ -4,13 +4,6 @@
 import { normalizeCode } from '../../common/utils/security.util';
 import { addMonthsZoned } from '../reservations/reservation-engine';
 
-/**
- * Expiry instant for a card whose validity starts at `from` (the
- * delivery instant for scheduled cards, issue time otherwise):
- * `expiryMonths` CALENDAR months later at the same America/New_York
- * wall time — not a 30.44-day approximation, which drifts the expiry
- * date by days and the wall time by an hour across DST.
- */
 export function giftCardExpiryDate(from: Date, expiryMonths: number): Date {
   return addMonthsZoned(from, expiryMonths);
 }
@@ -25,12 +18,6 @@ export function normalizeGiftCardSecret(code: string): string {
   return normalizeCode(code);
 }
 
-/**
- * A card is spendable only once delivered: it must carry a secret
- * hash, be ACTIVE/PARTIALLY_REDEEMED, not future-scheduled, not
- * expired, and have balance. Scheduled cards (ACTIVE, codeHash=null)
- * are therefore never spendable by their public EO-GIFT reference.
- */
 export function isGiftCardSpendable(
   card: {
     status: string;
@@ -97,11 +84,6 @@ export function sanitizeGiftCardConfig(
   };
 }
 
-/**
- * Allocate a purchase-refund clawback across issued cards: reduce
- * balances sequentially, never below zero. Returns per-card reductions
- * summing to min(clawback, total balance).
- */
 export function allocateClawback(
   balancesCents: number[],
   clawbackCents: number,
@@ -114,14 +96,6 @@ export function allocateClawback(
   });
 }
 
-/**
- * Round-6 invariant: balance never exceeds the card's face value
- * (DB check GiftCard_balance_lte_initial, migration 0002). A restore
- * (order cancel / redemption refund) after an admin top-up can ask for
- * more than the headroom left; clamp to the headroom so the restore
- * ledgers exactly what was credited and never trips the DB check
- * (which previously aborted the whole order cancellation).
- */
 export function clampRestoreCents(params: {
   balanceCents: number;
   initialAmountCents: number;

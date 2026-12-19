@@ -1,6 +1,15 @@
 import {
-  Body, Controller, Delete, Get, Headers, HttpCode, HttpStatus, Module,
-  Param, Patch, Post, Query,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { ApiCreatedTypedEnvelopeResponse, ApiErrorEnvelopeResponses, ApiOkTypedEnvelopeResponse } from '../../common/decorators/api-envelope.decorator';
@@ -30,7 +39,6 @@ import {
   GiftCardConfigDto, UpdateGiftCardDesignDto,
 } from './gift-cards.dto';
 import { GiftCardsService } from './gift-cards.service';
-import { PaymentsModule } from '../payments/payments.module';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
 import { idParamSchema, paginationQuerySchema } from '../../common/validation/zod-helpers';
 import { PaginationDto } from '../../common/dto/pagination.dto';
@@ -57,11 +65,6 @@ export class PublicGiftCardsController {
 
   @Public()
   @ApiOkTypedEnvelopeResponse(GiftCardCatalogResponseDto)
-  // Round-32C: anonymous-safe static catalogue (active designs +
-  // amount options/policy from config — no card, balance or per-user
-  // data; balance checks stay on the uncached POST). Cached 60s like
-  // content/theme in the shared 'catalogue' namespace; design/config
-  // admin writes bust it, and purchase re-validates amounts fresh.
   @PublicCache({ namespace: 'catalogue', maxTtlSeconds: 60 })
   @Get('gift-cards/catalog')
   @ApiOperation({ summary: 'Gift card designs, denominations and policy' })
@@ -85,9 +88,6 @@ export class PublicGiftCardsController {
   @ApiOkTypedEnvelopeResponse(ConfirmStubGiftCardOrderResponseDto)
   @Post('gift-card-orders/:paymentId/confirm-stub')
   @ApiOperation({ summary: 'Demo only: confirm a stub payment when Stripe is not configured' })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiParam({ name: 'paymentId', example: 'clx1a2b3c0007abcd1234efgh' })
   confirmStub(@Param('paymentId', new ZodValidationPipe(idParamSchema)) paymentId: string) {
     return this.service.confirmStubOrder(paymentId);
@@ -145,12 +145,6 @@ export class AdminGiftCardsController {
   @Patch('config')
   @ApiOperation({ summary: 'Update gift-card config' })
   @RequirePermissions('gift_cards.manage')
-  // Round-32C: method-level (not class) — issue/adjust/disable writes
-  // do not change the public catalogue, and busting on them would
-  // needlessly drop the heavy restaurant payload. Config writes do:
-  // amount options/policy feed public/gift-cards/catalog, and the
-  // giftcards.config row is a public site setting, so it also rides
-  // in the public/restaurant settings map — bust both namespaces.
   @InvalidatePublicCache('catalogue', 'restaurant')
   updateConfig(@CurrentUser() user: AuthenticatedUser, @Body(new ZodValidationPipe(giftCardConfigSchema)) dto: GiftCardConfigDto) {
     return this.service.adminUpdateConfig(dto, user.id);
@@ -180,10 +174,6 @@ export class AdminGiftCardsController {
   @ApiCreatedTypedEnvelopeResponse(AdminIssueGiftCardResponseDto)
   @Post('issue')
   @RequirePermissions('gift_cards.manage')
-  // Round 21A: name must match the @Headers('idempotency-key')
-  // parameter exactly (lowercase) or Swagger emits BOTH a required
-  // 'idempotency-key' (from the parameter) and this optional
-  // 'Idempotency-Key' — header names are case-insensitive on the wire.
   @ApiHeader({
     name: 'idempotency-key', required: false,
     description: 'Idempotency-Key (optional). Retry-safe issuance: same key + same body replays the original card instead of issuing a second one (redemption code is shown once and never stored).',
@@ -244,11 +234,9 @@ export class AdminGiftCardsController {
   }
 }
 
-
 @ApiTags('admin-gift-cards')
 @ApiBearerAuth()
 @ApiErrorEnvelopeResponses()
-// Round-32C: design writes change public/gift-cards/catalog.
 @InvalidatePublicCache('catalogue')
 @Controller('admin/gift-cards/designs')
 export class AdminGiftCardDesignsController {
@@ -308,15 +296,3 @@ export class AdminGiftCardDesignsController {
     return this.service.adminDeleteDesign(id, user.id);
   }
 }
-
-@Module({
-  imports: [PaymentsModule],
-  controllers: [
-    AdminGiftCardDesignsController,
-    PublicGiftCardsController,
-    AdminGiftCardsController,
-  ],
-  providers: [GiftCardsService],
-  exports: [GiftCardsService],
-})
-export class GiftCardsModule {}

@@ -1,43 +1,18 @@
-/**
- * Dashboard service — admin home-page numbers, opening/closing checklist and
- * the ROI calculator. Exception: this file also holds the DTOs, controllers
- * and module.
- */
-import {
-  Body, Controller, Get, Header, HttpCode, HttpStatus, Injectable, Module, Param,
-  Patch, Post, Query,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags, ApiProperty, ApiPropertyOptional, ApiParam, ApiQuery } from '@nestjs/swagger';
-import { ApiCreatedTypedEnvelopeResponse, ApiErrorEnvelopeResponses, ApiOkTypedEnvelopeResponse } from '../../common/decorators/api-envelope.decorator';
-import {
-  ChecklistItemDto, ChecklistItemToggleResponseDto,
-  DashboardChecklistResponseDto, DashboardSummaryResponseDto,
-  RoiResultResponseDto,
-} from './dashboard.dto';
-import { Throttle } from '@nestjs/throttler';
+import { Injectable } from '@nestjs/common';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import type { AuthenticatedUser } from '../../common/utils/authenticated-user.util';
 import { AppError } from '../../common/errors/app-error';
-import { Public } from '../../common/decorators/public.decorator';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { getSetting, validationError, writeAudit } from '../audit-logs/shared.util';
 import {
-  addLocalDays, localDateString, resolveRange, type ResolvedRange,
+  addLocalDays,
+  localDateString,
+  resolveRange,
+  type ResolvedRange,
 } from '../reports/date-range';
-import { calculateRoi } from '../reports/roi';
 import { restaurantTimezone } from '../../config/brand';
-import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
-import { idParamSchema } from '../../common/validation/zod-helpers';
-import {
-  checklistToggleSchema,
-  createChecklistItemSchema,
-  phaseQuerySchema,
-  rangeQuerySchema,
-  roiSchema,
-} from './dashboard.validation';
 
 export class RangeQueryDto {
   @ApiPropertyOptional({ description: 'Preset: today, yesterday, 7d, 30d, 90d, month or custom (default today; custom when from/to are given). A non-custom preset wins: from/to sent alongside it are ignored — omit range or send range=custom to use from/to' })
@@ -74,12 +49,6 @@ export class CreateChecklistItemDto {
   @IsString() @MaxLength(64) phase!: string;
 }
 
-/**
- * Revenue recognition (audit finding 10): an order counts toward revenue
- * only when it is paid (or was paid and later refunded) or completed
- * (delivered/collected, e.g. pay-at-pickup). Unpaid/cancelled orders never
- * inflate revenue.
- */
 export const RECOGNIZED_ORDER_WHERE: Prisma.OrderWhereInput = {
   status: { not: 'CANCELLED' },
   OR: [
@@ -87,7 +56,6 @@ export const RECOGNIZED_ORDER_WHERE: Prisma.OrderWhereInput = {
     { paymentStatus: { in: ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'] } },
   ],
 };
-
 
 export const DEFAULT_LARGE_PARTY_THRESHOLD = 6;
 export const MAX_DASHBOARD_ALERTS = 50;
@@ -108,12 +76,6 @@ export interface ReservationDayRow {
   day: Date; reservations: bigint; covers: bigint;
 }
 
-/**
- * Zero-filled daily series for the dashboard charts: one bucket per
- * local date in the resolved range (quiet days are explicit zeros,
- * never gaps the frontend must guess). Money is present only when the
- * caller may see financials — the SQL sum is not even selected then.
- */
 export function buildDashboardTimeSeries(
   range: Pick<ResolvedRange, 'localFrom' | 'localToExclusive'>,
   orderRows: OrderDayRow[],
@@ -172,13 +134,6 @@ interface AlertOrder {
   placedAt: Date; status: string; allergyNote: string | null;
 }
 
-/**
- * Operational alerts for the dashboard: upcoming large parties
- * (partySize >= the reservation policy's deposit threshold) and
- * allergy flags on upcoming reservations + still-active orders. One
- * entry per reservation/order carrying every flag that applies;
- * allergy entries are severity "high". No phone/email is exposed.
- */
 export function buildDashboardAlerts(
   reservations: AlertReservation[],
   orders: AlertOrder[],
@@ -424,7 +379,6 @@ export class DashboardService {
       enquiriesNew,
     };
   }
-
 
   /**
    * Daily time-series for the charts + operational alerts, fetched
@@ -749,94 +703,3 @@ export class DashboardService {
     });
   }
 }
-
-@ApiTags('admin-dashboard')
-@ApiBearerAuth()
-@ApiErrorEnvelopeResponses()
-@Controller('admin/dashboard')
-export class DashboardController {
-  constructor(private readonly service: DashboardService) {}
-
-  @ApiOkTypedEnvelopeResponse(DashboardSummaryResponseDto)
-  @Get('summary')
-  @Header('Cache-Control', 'private, no-store')
-  @RequirePermissions('dashboard.read')
-  @ApiOperation({
-    summary: 'Dashboard summary (today/yesterday/7d/30d/90d/month/custom, America/New_York; daily time-series + large-party/allergy alerts; financials need reports.read)',
-  })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
-  @ApiQuery({ name: 'range', required: false, example: 'custom' })
-  @ApiQuery({ name: 'from', required: false, example: '2026-12-01' })
-  @ApiQuery({ name: 'to', required: false, example: '2026-12-18' })
-  summary(@CurrentUser() user: AuthenticatedUser, @Query(new ZodValidationPipe(rangeQuerySchema)) q: RangeQueryDto) {
-    return this.service.summary(q, user);
-  }
-
-  @ApiOkTypedEnvelopeResponse(DashboardChecklistResponseDto)
-  @Get('checklist')
-  @Header('Cache-Control', 'private, no-store')
-  @RequirePermissions('dashboard.read')
-  @ApiOperation({ summary: 'Opening/closing checklist with done-today state' })
-  @ApiQuery({ name: 'phase', required: false, example: 'OPENING' })
-  checklist(@Query('phase', new ZodValidationPipe(phaseQuerySchema)) phase?: string) {
-    return this.service.checklist(phase);
-  }
-
-  @ApiOkTypedEnvelopeResponse(ChecklistItemToggleResponseDto)
-  @Patch('checklist/:id')
-  @ApiOperation({ summary: 'Toggle a checklist item done state for today' })
-  @RequirePermissions('checklist.manage')
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  toggleChecklist(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', new ZodValidationPipe(idParamSchema)) id: string,
-    @Body(new ZodValidationPipe(checklistToggleSchema)) dto: ChecklistToggleDto,
-  ) {
-    return this.service.toggleChecklistItem(id, dto.done !== false, user.id);
-  }
-
-  @ApiCreatedTypedEnvelopeResponse(ChecklistItemDto)
-  @Post('checklist')
-  @ApiOperation({ summary: 'Create a checklist item' })
-  @RequirePermissions('checklist.manage')
-  createChecklist(
-    @CurrentUser() user: AuthenticatedUser,
-    @Body(new ZodValidationPipe(createChecklistItemSchema)) dto: CreateChecklistItemDto,
-  ) {
-    return this.service.createChecklistItem(dto, user.id);
-  }
-}
-
-@ApiTags('roi')
-@ApiErrorEnvelopeResponses()
-@Controller()
-export class RoiController {
-  @Public()
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @HttpCode(HttpStatus.OK)
-  @ApiOkTypedEnvelopeResponse(RoiResultResponseDto)
-  @Post('public/roi/calculate')
-  @ApiOperation({ summary: 'Owner ROI calculator (sample-labelled assumptions)' })
-  publicCalculate(@Body(new ZodValidationPipe(roiSchema)) dto: RoiDto) {
-    return calculateRoi(dto);
-  }
-
-  @ApiBearerAuth()
-  @RequirePermissions('dashboard.read')
-  @HttpCode(HttpStatus.OK)
-  @ApiOkTypedEnvelopeResponse(RoiResultResponseDto)
-  @Post('admin/roi/calculate')
-  @ApiOperation({ summary: 'Owner ROI calculator (admin, sample-labelled assumptions)' })
-  adminCalculate(@Body(new ZodValidationPipe(roiSchema)) dto: RoiDto) {
-    return calculateRoi(dto);
-  }
-}
-
-@Module({
-  controllers: [DashboardController, RoiController],
-  providers: [DashboardService],
-  exports: [DashboardService],
-})
-export class DashboardModule {}

@@ -1,24 +1,6 @@
 import { HttpStatus } from '@nestjs/common';
 import { AppError, ErrorCodes } from '../errors/app-error';
 
-/**
- * Round-11 JSON body guard, wired as the body-parser `verify` hook in
- * main.ts so it runs on the exact raw bytes BEFORE JSON.parse:
- *
- * - Duplicate object keys are rejected. JSON.parse silently keeps the
- *   last value, so `{"amount":1,"amount":999}` would otherwise mean
- *   different things to this API, an audit log/WAF reading the first
- *   value, and the idempotency hash. Unicode-escaped aliases
- *   (`"a"` vs `"\u0061"`) count as duplicates, matching JSON.parse
- *   key equality.
- * - Nesting deeper than MAX_JSON_DEPTH is rejected here, before any
- *   recursive consumer (class-transformer, Zod, JSON.stringify in
- *   logging/audit/cache) can be stack-overflowed by a small body.
- *
- * This is a scanner, not a second parser: malformed JSON is left for
- * body-parser/JSON.parse to reject with the canonical 400. Only the
- * two conditions above throw from here.
- */
 export const MAX_JSON_DEPTH = 32;
 
 function reject(message: string): never {

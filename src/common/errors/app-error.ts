@@ -32,13 +32,6 @@ export const ErrorCodes = {
 
 export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];
 
-/**
- * Typed application error. Throw this (not bare strings) so the global
- * filter can emit the error envelope { success:false, statusCode, code,
- * errorCode, message, details?, requestId, path, timestamp }.
- * `code` is the original field; `errorCode` is its alias (round 8) —
- * both always carry the same value so either client convention works.
- */
 export class AppError extends HttpException {
   readonly code: ErrorCode;
   readonly details?: unknown;

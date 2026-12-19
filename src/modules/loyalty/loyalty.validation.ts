@@ -1,16 +1,5 @@
-/**
- * Loyalty validation — checks redeem quotes, point adjustments and loyalty
- * settings before they reach the service.
- */
 import { z } from 'zod';
 import { listQuerySchema, strictObject } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring the loyalty DTOs (strict unknown-key
- * rejection; same bounds/messages as class-validator). Optional body
- * fields accept null/undefined like @IsOptional(); list queries re-add
- * the skip/take values services read from PaginationDto.
- */
 
 export const membersQuerySchema = listQuerySchema({
   tier: z.string({ required_error: "tier is required", invalid_type_error: "tier must be a string" }).max(64, { message: "tier must be at most 64 characters" }).optional(),

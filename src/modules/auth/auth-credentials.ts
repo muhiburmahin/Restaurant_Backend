@@ -1,5 +1,3 @@
-/** Register / login / refresh / logout (round-11 split from
- * AuthService). */
 import { HttpStatus, Logger } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { AppError, ErrorCodes } from '../../common/errors/app-error';
@@ -68,10 +66,6 @@ export class AuthCredentials {
       return created;
     });
 
-    // Round 12: SMTP down must not strand a just-created account —
-    // the row already committed, so failing registration here left
-    // the user with "account already exists" on retry and no tokens.
-    // Verification mail is resendable after login; register succeeds.
     await this.emailTokens.sendVerificationEmail(user).catch((err: unknown) =>
       this.logger.warn(
         `Verification email failed at registration (resendable): ${err instanceof Error ? err.message : String(err)}`,

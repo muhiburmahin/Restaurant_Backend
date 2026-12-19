@@ -2,17 +2,6 @@ import { AuthGuard } from '../../common/guards/auth.guard';
 import { windowsOverlap } from '../reservations/reservation-engine';
 import { isValidTierLadder } from '../loyalty/loyalty.service';
 
-/**
- * Round-14 mutation review survivors, now pinned:
- *  - M04: disabling AuthGuard's `payload.type !== 'access'` check
- *    survived all 901 tests (a refresh/other token type signed with
- *    the access secret would have been accepted as an access token).
- *  - M08: windowsOverlap half-open `<` -> `<=` survived all 901
- *    tests (back-to-back reservations on one table would conflict).
- *  - M15: isValidTierLadder strict-increase `>` -> `>=` survived
- *    all 901 tests (equal REGULAR/VIP thresholds would be accepted).
- */
-
 describe('round14 mutation: AuthGuard rejects non-access token types', () => {
   function harness(payload: Record<string, unknown>) {
     const request: { headers: Record<string, string>; user?: unknown } = {

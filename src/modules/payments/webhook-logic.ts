@@ -1,25 +1,3 @@
-/**
- * Pure Stripe-webhook decision logic (unit-tested without a database).
- *
- * Rules (gap-analysis addendum: webhook duplicate / out-of-order):
- *  - A verified event id is persisted once (StripeEvent.stripeEventId
- *    unique); a redelivery of an already-processed event is a no-op.
- *  - Money already captured wins: `payment_failed` / `canceled` arriving
- *    AFTER a success is ignored (out-of-order delivery), while a success
- *    arriving after a failure DOES apply (the guest retried the card).
- *  - A refund event never un-pays a payment; it only moves it to
- *    REFUNDED / PARTIALLY_REFUNDED via the refund path.
- *  - Stripe does not guarantee delivery order: a refund/chargeback can
- *    arrive before the success event is applied. It must NOT be
- *    acknowledged as processed then (that discards it permanently);
- *    it is deferred unprocessed so Stripe redelivers it after capture.
- *  - `charge.refunded` (cumulative `amount_refunded`) is the
- *    authoritative refund total; `refund.created/updated` report the
- *    same money a second time and must never be added on top of it.
- *    The webhook endpoint must therefore subscribe to both.
- *  - Unknown event types are recorded and acknowledged, never applied.
- */
-
 export type PaymentEventKind =
   | 'SUCCEEDED'
   | 'FAILED'
@@ -57,19 +35,11 @@ export type PaymentEventDecision =
   | 'APPLY_SUCCESS'
   | 'APPLY_FAILURE'
   | 'APPLY_REFUND_SYNC'
-  /** Refund arrived before capture was applied: leave the event
-   *  unprocessed so the provider redelivers it (round2-C5). */
   | 'DEFER_REFUND_UNTIL_CAPTURED'
   | 'IGNORE_DUPLICATE'
   | 'IGNORE_OUT_OF_ORDER'
   | 'IGNORE_UNKNOWN';
 
-/**
- * Decide what an incoming (verified, de-duplicated) event may do to a
- * payment in `currentStatus`. `alreadyProcessed` is the StripeEvent
- * dedupe result: true means this exact event id was fully processed
- * before, so the redelivery must be a no-op.
- */
 export function decidePaymentEvent(
   currentStatus: string,
   eventType: string,
@@ -90,10 +60,6 @@ export function decidePaymentEvent(
     if (currentStatus === 'FAILED') return 'IGNORE_DUPLICATE';
     return 'APPLY_FAILURE';
   }
-  // REFUNDED: only applicable once money was captured locally, but a
-  // refund arriving first (out-of-order delivery) is real money moving
-  // back: defer it unprocessed for redelivery after the success event
-  // applies, never acknowledge-and-discard it (round2-C5).
   return CAPTURED.has(currentStatus)
     ? 'APPLY_REFUND_SYNC'
     : 'DEFER_REFUND_UNTIL_CAPTURED';
@@ -126,10 +92,6 @@ export function stubAllowed(nodeEnv: string | undefined): boolean {
   return nodeEnv !== 'production';
 }
 
-/**
- * Stub (unsigned/demo) events may only touch stub payments, and signed
- * provider events may only touch real provider payments.
- */
 export function providerMatchesEvent(
   provider: string,
   stubEvent: boolean,

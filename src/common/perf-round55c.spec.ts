@@ -1,20 +1,3 @@
-/**
- * Round-55C performance/index re-audit (post rounds 41-54 shapes):
- *  - careers resume purge: reference race-guard is ONE page query
- *    (was one count per asset, up to 500/page);
- *  - birthday rewards: already-rewarded members are filtered by
- *    ONE page query per tick (was getOrCreate + transaction per
- *    matched member per minute for the whole 8-date window);
- *  - handler aggregate derivation (resolveAggregate, per event
- *    since round 55B) selects only returned fields, and waitlist
- *    consent rides that same lookup (no second query);
- *  - deposit-credit derivation selects amounts only;
- *  - notification flush scan selects only claim/flush fields;
- *  - public cache still covers exactly 12 routes and every cached
- *    namespace has an invalidator.
- * Index proposals for migration 0008 live in code comments at
- * each query site (no schema change in this round).
- */
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { CareersService } from '../modules/careers/careers.service';

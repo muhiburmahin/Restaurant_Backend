@@ -23,18 +23,6 @@ import {
   ifNoneMatchMatches,
 } from './public-cache.service';
 
-/**
- * Drop If-None-Match/If-Modified-Since so Express's send-time
- * `fresh` check cannot convert a full-body 2xx into a 304 (it does
- * so for `If-None-Match: *` even with no ETag present). Called on
- * every path except an anonymous public-cache GET, the only place
- * conditional handling is documented (round 34C): no other route
- * emits a validator, and the success envelope differs per request
- * (requestId), so a bodiless 304 there can never correspond to a
- * valid cached copy. If-Modified-Since is dropped even on the
- * anonymous cache path — no route emits Last-Modified, so it is
- * not a supported validator anywhere.
- */
 function stripConditionalHeaders(request: Request): void {
   delete request.headers['if-none-match'];
   delete request.headers['if-modified-since'];
@@ -48,51 +36,6 @@ function stripValidators(response: Response): void {
   response.removeHeader?.('X-Cache');
 }
 
-/**
- * Serves decorated public GETs from the in-memory TTL cache and
- * answers conditional requests (If-None-Match -> 304, empty body,
- * no envelope). Admin writes decorated with @InvalidatePublicCache
- * drop their namespaces after a successful handler run.
- *
- * Never caches: non-GET, requests with Authorization/Cookie (payload
- * could differ per caller), streams/buffers, or errors (the map
- * below only runs on success). PUBLIC_CACHE_TTL_SECONDS=0 disables
- * storing entirely (ETag/304 on fresh responses still works).
- *
- * Round-11 poisoning fixes: credential headers bypass by PRESENCE
- * (an empty `Authorization:` is still a credentialed request shape);
- * public responses `Vary: Origin, Authorization, Cookie` so a shared
- * CDN cannot serve one origin's CORS headers (or an anonymous copy)
- * to a different caller; a handler response carrying Set-Cookie or
- * Cache-Control private/no-store is never stored nor re-marked
- * public; and a miss only stores when the namespace generation is
- * unchanged since the read started (no stale store after an admin
- * write invalidated mid-read).
- *
- * Round 33A: bypassed/private responses carry no ETag/X-Cache, as
- * documented. That needs two halves: main.ts disables Express's
- * default weak ETag generation (otherwise res.json() invents one at
- * send time, after this interceptor ran), and the bypass paths below
- * strip any handler-set validator plus the request's conditional
- * headers — Express's `fresh` check would otherwise still answer
- * `If-None-Match: *` (or a matching tag) with a bodiless 304 even
- * with ETag generation off.
- *
- * Round 34C: the same phantom 304 existed on every NON-cache route
- * (33A only stripped inside decorated routes). This interceptor is
- * global (APP_INTERCEPTOR) and is the one component that knows
- * whether a route opted into conditional handling, so it now strips
- * the conditional headers on every path except an anonymous
- * public-cache GET, where If-None-Match is consumed below against
- * the strong ETag. Doing it here rather than in path-matching
- * middleware keeps the 12 decorated routes exempt by construction
- * (no duplicated route list to drift), covers downloads and
- * handler errors (stripped before the handler runs), and leaves
- * non-Nest static assets (Swagger UI) with their legitimate
- * validators. Guard/404 rejections never reach an interceptor, but
- * Express's `fresh` only converts 2xx/304 GET/HEAD responses, so
- * error envelopes are unaffected (pinned in etag-round33a.spec.ts).
- */
 @Injectable()
 export class PublicCacheInterceptor implements NestInterceptor {
   constructor(
@@ -111,7 +54,6 @@ export class PublicCacheInterceptor implements NestInterceptor {
       [context.getHandler(), context.getClass()],
     );
     if (invalidate?.length && method !== 'GET' && method !== 'HEAD') {
-      // Round 34C: writes never honour conditional headers either.
       stripConditionalHeaders(request);
       return next.handle().pipe(
         tap(() => {
@@ -126,11 +68,6 @@ export class PublicCacheInterceptor implements NestInterceptor {
       PublicCacheOptions | undefined
     >(PUBLIC_CACHE_KEY, [context.getHandler(), context.getClass()]);
     if (!options || method !== 'GET') {
-      // Round 34C: non-cache routes (and HEAD/non-GET on cache
-      // routes) emit no validator, so conditional headers must not
-      // reach Express's send-time `fresh` check. Stripping here,
-      // before the handler, also covers downloads (StreamableFile)
-      // and handler-thrown errors on those routes.
       stripConditionalHeaders(request);
       return next.handle();
     }
@@ -147,11 +84,6 @@ export class PublicCacheInterceptor implements NestInterceptor {
       return next.handle().pipe(tap({ next: strip, error: strip }));
     }
 
-    // Round 34C: anonymous cache GET is the one path that keeps
-    // If-None-Match (consumed below against the strong ETag).
-    // If-Modified-Since still goes: no Last-Modified is ever
-    // emitted, so it must not become a second, undocumented
-    // validator at Express send time.
     delete request.headers['if-modified-since'];
 
     const configuredTtl =

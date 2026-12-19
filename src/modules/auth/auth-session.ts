@@ -1,6 +1,3 @@
-/** Shared auth session helpers: token issuing, public-user
- * projection, failed-login lockout, account usability, plus the
- * shared types/constants (round-11 split from AuthService). */
 import { HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -53,43 +50,14 @@ export class AuthSession {
   ) {}
 
   // ------------------------------------------------------------------ helpers
-  /**
-   * Atomic failed-attempt increment; sets the lock at the threshold.
-   *
-   * Round 34C: a served lock resets the count. Previously the count
-   * stayed at/above the threshold after expiry, so a single wrong
-   * attempt re-locked immediately — and an attacker could keep the
-   * owner locked out indefinitely with one guess per lock window,
-   * the opposite of the no-increment-while-locked rule below. No
-   * comment/test documented that strictness as intended; every
-   * other reset path (login success, password change/reset) clears
-   * count and lock together. Now the first failure after expiry is
-   * attempt 1 of a fresh window.
-   */
   async recordFailedAttempt(userId: string): Promise<number> {
     const now = new Date();
-    // Expired lock: claim the reset in ONE conditional update — this
-    // attempt becomes count 1 and the stale lock clears, but only
-    // if the row is still expired-locked at write time (a comparison
-    // filter never matches lockedUntil: null). Concurrent failures
-    // after expiry race on this statement: exactly one wins the
-    // reset, the losers fall through to the increment below (the
-    // winner left lockedUntil null), so a burst still counts every
-    // attempt and re-locks at the threshold. Boundary: lockedUntil
-    // == now is expired, matching assertNotLocked's `> now` test.
     const reset = await this.prisma.user.updateMany({
       where: { id: userId, lockedUntil: { lte: now } },
       data: { failedLoginCount: 1, lockedUntil: null },
     });
     if (reset.count === 1) return 1;
 
-    // Never increment (or re-extend the lock) while already locked: an
-    // attacker who keeps guessing must not keep the owner locked out
-    // indefinitely. The conditional update is the atomic guard. Only
-    // lockedUntil: null increments — an expired lock was claimed by
-    // the reset above (or by a concurrent reset, which also leaves
-    // null), and a lock that expires mid-call is not counted against
-    // the stale pre-expiry count.
     const claimed = await this.prisma.user.updateMany({
       where: { id: userId, lockedUntil: null },
       data: { failedLoginCount: { increment: 1 } },
@@ -130,11 +98,6 @@ export class AuthSession {
         HttpStatus.FORBIDDEN,
       );
     }
-    // Round 17B: INVITED staff accounts must not authenticate before
-    // accepting the invite. The scrambled invite password made this
-    // unreachable via login alone, but a password set through the
-    // forgot-password flow (now also closed for INVITED) would have
-    // turned an unaccepted/revoked invite into a live staff login.
     if (user.status === 'INVITED') {
       throw new AppError(
         ErrorCodes.ACCOUNT_SUSPENDED,
@@ -144,18 +107,8 @@ export class AuthSession {
     }
   }
 
-  /**
-   * Round 17B: the login lockout also binds the authenticated
-   * password-confirmation endpoints (change-password, delete-me).
-   * Without this, a stolen access token could keep guessing the
-   * current password while locked — recordFailedAttempt deliberately
-   * no-ops during a lock, so guesses were neither counted nor refused.
-   */
   assertNotLocked(user: Pick<User, 'lockedUntil'>): void {
     if (user.lockedUntil && user.lockedUntil > new Date()) {
-      // Minutes remaining, not a raw ISO timestamp (round 29C). Only
-      // reachable after a correct password / authenticated confirm,
-      // so the wait time is not an enumeration oracle.
       const minutes = Math.max(
         1,
         Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000),

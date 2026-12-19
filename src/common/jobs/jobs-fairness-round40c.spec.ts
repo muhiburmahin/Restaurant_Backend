@@ -1,18 +1,3 @@
-/**
- * Round-40C job-order fairness + clock source regressions.
- *
- * Fairness: the old fixed order (outbox until the whole 8m tick
- * budget was gone, then cleanup up to 5m, then domain jobs in
- * registration order at up to 5m each) starved tail domain jobs
- * indefinitely under sustained load. Now the outbox is capped at
- * one job-timeout, cleanup is the last stage of the base list, and
- * domain jobs + cleanup rotate their start offset by one per
- * lock-holding tick.
- *
- * Clock: DB now() rides the advisory-lock query; domain jobs and
- * cleanup receive a DB-anchored `now`, and instance-vs-DB skew
- * beyond CLOCK_SKEW_WARN_MS warns (hourly at most).
- */
 import { CLOCK_SKEW_WARN_MS, JobsService } from './jobs.service';
 
 const MODELS = [
@@ -101,10 +86,6 @@ describe('round40C fairness: rotation under exhausted budget', () => {
   afterEach(() => jest.useRealTimers());
 
   it('every domain job and cleanup starts within N ticks even when every stage consumes its cap', async () => {
-    // 4 domain jobs + cleanup = 5 stages. Budget 100, per-job cap
-    // 60, every stage sleeps 55: each tick fits one full stage and
-    // abandons the second at the budget edge, skipping the rest --
-    // the sustained-load case that starved tail jobs before.
     const { jobs, order, warn } = rig({ cleanupSleepMs: 55 });
     setCaps(jobs, 100, 60);
     for (const name of ['a', 'b', 'c', 'd']) {

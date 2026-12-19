@@ -1,13 +1,3 @@
-/**
- * Round 43C: JobsStatus gained intervalSeconds +
- * lastSuccessfulTickFinishedAt in round 42C and they flow into
- * GET /admin/metrics, but JobsStatusDto did not document them,
- * so they were absent from the OpenAPI snapshot. Pin the DTO
- * property set against the JobsStatus interface keys so the
- * documented contract cannot drift from the payload again
- * (the committed snapshot itself is checked by
- * openapi-round12.spec.ts and `npm run docs:openapi:check`).
- */
 import type { JobsStatus } from '../jobs/jobs.service';
 import { JobsStatusDto } from './observability-response.dto';
 
@@ -34,7 +24,6 @@ describe('round43C JobsStatusDto OpenAPI fields', () => {
       'ticksLockedOut',
       'ticksErrored',
       'registeredJobs',
-      // Round 56C staleness surfacing.
       'secondsSinceLastSuccessfulTick',
       'staleThresholdSeconds',
       'stale',

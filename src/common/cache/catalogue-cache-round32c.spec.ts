@@ -34,18 +34,6 @@ import {
 } from '../../modules/gift-cards/gift-cards.controller';
 import { GiftCardsService } from '../../modules/gift-cards/gift-cards.service';
 
-/**
- * Round-32C: public/private-dining, public/catering and
- * public/gift-cards/catalog join the public cache under the shared
- * 'catalogue' namespace (60s cap — static catalogue/config only, no
- * per-user or live seat/balance state). Real controllers over
- * mutable mock services: cache hit + ETag/304, credentialed bypass,
- * and every admin write path that changes a payload busting the
- * namespace so the next GET reflects the change. Gift-card config
- * also busts 'restaurant' (giftcards.config is a public site setting
- * embedded in that payload's settings map).
- */
-
 const state = {
   suiteName: 'Hearth Suite',
   packageName: 'Drop-off Classic',
@@ -266,8 +254,6 @@ describe('round32C catalogue public cache (HTTP)', () => {
       expect(res.status).toBe(200);
       expect(res.headers.get('cache-control')).toContain('no-store');
       expect(res.headers.get('x-cache')).toBeNull();
-      // Round 33A: no validator at all — main.ts disables Express's
-      // weak ETag generation, as documented (etag-round33a.spec).
       expect(res.headers.get('etag')).toBeNull();
       await res.text();
       expect(state.calls[call]).toBe(before + 1);

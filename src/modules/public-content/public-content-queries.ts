@@ -1,5 +1,3 @@
-/** Public (guest) content reads: page blocks, gallery, FAQ, story,
- * press (round-11 split from PublicContentService). */
 import { ContentPageKey, Prisma } from '@prisma/client';
 import { paginate } from '../../common/dto/pagination.dto';
 import { parseSort } from '../../common/dto/list-query.dto';
@@ -124,11 +122,6 @@ export class PublicContentQueries {
     return { blocks, team, timeline, suppliers };
   }
 
-  /**
-   * Press is placeholder-honest: only published, non-placeholder items
-   * are returned as coverage. Until the owner supplies verified
-   * quotes/awards the payload says so instead of inventing any.
-   */
   async getPress() {
     const [items, blocks] = await Promise.all([
       this.prisma.pressItem.findMany({

@@ -1,16 +1,5 @@
-/**
- * Careers validation — checks job-role details, applications and admin
- * filters before they reach the service.
- */
 import { z } from 'zod';
 import { enumSchema, listQuerySchema, strictObject } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring the careers DTOs (strict unknown-key
- * rejection; same bounds/messages as class-validator). Optional body
- * fields accept null/undefined like @IsOptional(); list queries re-add
- * the skip/take values services read from PaginationDto.
- */
 
 export const upsertRoleSchema = strictObject({
   slug: z.string({ required_error: "slug is required", invalid_type_error: "slug must be a string" }).max(120, { message: "slug must be at most 120 characters" }).nullable().optional(),

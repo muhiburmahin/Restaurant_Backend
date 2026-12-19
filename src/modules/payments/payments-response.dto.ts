@@ -2,16 +2,6 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PageMetaDto } from '../public-content/public-content-response.dto';
 import { PAYMENT_PURPOSE_VALUES, PAYMENT_STATUS_VALUES } from './payments.dto';
 
-/**
- * Payment admin / refund / webhook response DTOs (round 24C) —
- * OpenAPI documentation of the exact shapes returned by
- * payments-intents.ts (admin reads), payments-refunds.ts and
- * payments-webhooks.ts. Documentation only. Admin reads present the
- * Payment row with providerMeta stripped, attempts with rawResponse
- * stripped and refunds with idempotencyKey stripped
- * (presentPayment / presentRefund in payments-shared.ts).
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TS_EXAMPLE = '2026-12-18T00:00:00.000Z';
 
@@ -85,13 +75,6 @@ export class AdminRefundListResponseDto {
   @ApiProperty({ type: PageMetaDto }) meta!: PageMetaDto;
 }
 
-/**
- * data of POST /admin/payments/:id/refund. status is SUCCEEDED, or
- * PENDING when the provider has not confirmed yet (the amount stays
- * reserved); an idempotent replay returns the original refund with
- * its current status and a note. note is present only for replays,
- * retried/capped failures and gift-card purchases.
- */
 export class RefundResultResponseDto {
   @ApiProperty({ example: ID_EXAMPLE }) refundId!: string;
   @ApiProperty({ example: ID_EXAMPLE }) paymentId!: string;
@@ -102,11 +85,6 @@ export class RefundResultResponseDto {
   @ApiPropertyOptional({ example: 'Idempotent replay: original refund returned, no second refund issued.' }) note?: string;
 }
 
-/**
- * data of POST /payments/stripe/webhook. outcome is present only
- * when this delivery was the one that processed the event
- * (duplicate:false); duplicates are acknowledged without it.
- */
 export class StripeWebhookResponseDto {
   @ApiProperty({ enum: [true], example: true }) received!: true;
   @ApiProperty({ example: false, description: 'True when the event was already processed (or is being processed) and this delivery was a no-op' }) duplicate!: boolean;

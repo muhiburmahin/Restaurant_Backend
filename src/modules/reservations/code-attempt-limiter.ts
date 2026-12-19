@@ -4,47 +4,9 @@ import { AppError, ErrorCodes } from '../../common/errors/app-error';
 import type { PrismaService } from '../../database/prisma.service';
 import { normalizePhone } from './reservation-engine';
 
-/**
- * Durable failed-verification limiter for guest code + phone lookups
- * (reservations and orders).
- *
- * Round 1 kept counts in an in-process Map: correct only for a single
- * instance, and reset on every restart/deploy — an attacker could
- * restart the window by waiting for a deploy, and a second instance
- * would double the allowance. Counts now live in PostgreSQL
- * (CodeVerificationAttempt, migration 0003), so the limit holds across
- * restarts and instances. Neither the code nor the phone is stored:
- * only SHA-256 hashes of the bucket keys below.
- *
- * Bucketing (round 4): a failure counts against TWO buckets —
- *   1. the code's sequence prefix (EO-RES-1042 / EO-ORD-1042), NOT the
- *      full code. Keying on the full code gave every guessed suffix
- *      (EO-RES-1042-AAA0, -AAA1, …) a fresh bucket, so suffix guessing
- *      never tripped the limiter.
- *   2. the phone number presented. Keying on the code alone let an
- *      attacker who knows a victim's phone enumerate sequential codes
- *      (EO-ORD-1000, -1001, …) one attempt per bucket. The phone
- *      bucket trips however the code varies, and the code bucket trips
- *      however the phone varies.
- * A successful verification clears both buckets, so a legitimate guest
- * who eventually types the right code + phone starts fresh. The known
- * trade-off of any per-code limiter remains: someone who knows a code
- * prefix (or phone) can burn the window and lock the guest out for up
- * to 10 minutes; the error tells them to call the restaurant.
- *
- * Increment is a single INSERT ... ON CONFLICT DO UPDATE statement per
- * bucket, so concurrent failures cannot lose counts (no
- * read-modify-write race). Window semantics: 10 failures per rolling
- * 10-minute window anchored at the first failure.
- */
 export const CODE_ATTEMPT_LIMIT = 10;
 export const CODE_ATTEMPT_WINDOW_MS = 10 * 60_000;
 
-/**
- * Bucket key for a guest code: the EO-<kind>-<sequence> prefix, dropping
- * any random suffix. Codes outside that shape bucket on their full
- * normalised value.
- */
 export function codeBucketKey(code: string): string {
   const normalized = code.trim().toUpperCase();
   // Any configured/legacy prefix shape (EO-RES-1042, ABC-ORD-1000):

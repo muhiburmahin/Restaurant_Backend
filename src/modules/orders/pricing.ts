@@ -1,23 +1,3 @@
-/**
- * Pure order-pricing maths (unit-tested, integer cents everywhere).
- *
- * Stacking order (design handoff, fixed and tested):
- *   1. Promo code discount on the subtotal (percent/fixed/free-delivery).
- *   2. Tax on (subtotal - promo discount) at the milli-percent rate
- *      (8875 = 8.875%), rounded half-up PER ORDER, never per line.
- *      Gift cards and points are payment methods, not discounts, so
- *      they do not reduce the taxable base.
- *   3. Delivery fee (waived by a free-delivery promo or the
- *      free-delivery threshold) and the guest-chosen tip (none
- *      pre-selected: default 0).
- *   4. Gift card balance applied to the resulting total.
- *   5. Loyalty points applied last, in whole redemption blocks
- *      (e.g. 500 pts = $25) against whatever remains.
- * The card / pay-at-pickup amount is what is left; totals reconcile to
- * the cent: subtotal - discount + tax + delivery + tip
- *              - giftCard - pointsValue = totalCents.
- */
-
 import { percentDiscountCents } from '../promotions/promo-validation';
 
 export { divideRoundHalfUp } from '../../common/utils/money.util';
@@ -67,10 +47,6 @@ export interface PricingBreakdown {
 }
 
 export function priceOrder(input: PricingInput): PricingBreakdown {
-  // Round-10: every money/rate input is sanitized to integer cents /
-  // a sane rate here, the single pricing entry point, so a fractional
-  // or negative config/DB value can never yield fractional cents, a
-  // negative tax, or a total that does not reconcile.
   const cents = (v: number) => Math.max(0, Math.trunc(v) || 0);
   const subtotal = cents(input.subtotalCents);
   const taxRateMilliPercent = Math.min(100_000, cents(input.taxRateMilliPercent));
@@ -147,10 +123,6 @@ export function priceOrder(input: PricingInput): PricingBreakdown {
   return {
     subtotalCents: subtotal,
     discountCents: discount,
-    // Round-10: a promo that grants nothing (0% / $0 / rounds to 0 /
-    // free delivery already earned via the threshold or a $0 fee) is
-    // NOT applied, so checkout never consumes its usage/one-per-guest
-    // allowance for zero benefit.
     promoApplied:
       input.promo !== null &&
       (discount > 0 ||

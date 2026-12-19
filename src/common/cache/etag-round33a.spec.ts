@@ -22,29 +22,6 @@ import { PublicCacheInterceptor } from './public-cache.interceptor';
 import { PublicCacheService } from './public-cache.service';
 import { ResponseInterceptor } from '../interceptors/response.interceptor';
 
-/**
- * Round 33A: credentialed public-cache responses carried Express's
- * default weak W/ ETag even though the OpenAPI contract says
- * "no ETag/X-Cache" on bypass (main.ts never disabled Express etag
- * generation, which happens at res.json() send time — after the
- * cache interceptor). Fix: main.ts sets `etag: false` globally
- * (nothing relied on the weak validator: the public cache sets its
- * own strong ETag, downloads are StreamableFile pipes), and the
- * interceptor strips handler-set validators + conditional request
- * headers on bypass/private paths so Express's `fresh` check cannot
- * answer `If-None-Match: *` with a bodiless 304.
- *
- * Round 34C: that phantom 304 also existed on every non-cache
- * route (no validator emitted, envelope requestId differs per
- * request, so no valid cached copy can exist). The global cache
- * interceptor now strips conditional headers on every path except
- * anonymous public-cache GETs; the tests below pin both halves —
- * full bodies off-cache, the documented 304 flow on-cache.
- *
- * This app is wired like main.ts for the etag setting; the source
- * pin below keeps the two from drifting apart.
- */
-
 let menuCalls = 0;
 let handlerPrivate = false;
 
@@ -83,8 +60,6 @@ class FakePlainController {
     return { ok: true };
   }
 
-  // Guard rejections never reach the interceptor (round 34C pin:
-  // Express `fresh` only converts 2xx/304, so this stays a 401).
   @UseGuards(RejectGuard)
   @Get('guarded')
   getGuarded() {
@@ -120,7 +95,6 @@ describe('round33A ETag correctness (HTTP, wired like main.ts)', () => {
       ],
     }).compile();
     app = moduleRef.createNestApplication();
-    // Mirrors main.ts round 33A (pinned by source below).
     const expressApp = app.getHttpAdapter().getInstance() as {
       set: (key: string, value: unknown) => void;
     };

@@ -129,9 +129,6 @@ export class PublicContentController {
       'Published CMS blocks for a page key (HOME, STORY, VISIT, LOYALTY, PRESS, PRIVACY, TERMS, FOOTER, ANNOUNCEMENT)',
   })
   @PublicCache({ namespace: 'content', maxTtlSeconds: 60 })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiParam({ name: 'key', example: 'HOME' })
   getContent(@Param('key', new ZodValidationPipe(idParamSchema)) key: string) {
     return this.service.getContentByKey(key);
@@ -270,11 +267,6 @@ export class PublicContentController {
   }
 }
 
-/**
- * Admin content management. Reads need content.read, writes
- * content.manage (per the phase brief; gallery.manage/faq.manage also
- * exist in the catalogue if the coordinator prefers finer splits).
- */
 @ApiTags('admin-content')
 @ApiBearerAuth()
 @ApiErrorEnvelopeResponses()

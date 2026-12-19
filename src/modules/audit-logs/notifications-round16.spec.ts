@@ -25,41 +25,6 @@ import { PaymentsContext } from '../payments/payments-shared';
 import { ReservationsService } from '../reservations/reservations.service';
 import { StaffService } from '../staff/staff.service';
 
-/**
- * Round-16 notification templates completeness.
- *
- * Defects found & fixed:
- *  D1 reservation.hold_created (every deposit booking) was emitted
- *     with no handler/template and dead-lettered after 5 retries —
- *     round 15's scan only matched `eventType: 'literal'`, missing
- *     ternary/positional/constant event types. Now mapped to
- *     booking.hold_created, and every emitted event type must be in
- *     EVENT_NOTIFICATIONS or the explicit OUTBOX_EVENT_ACKS registry.
- *  D2 Gift-card refunds emailed the buyer twice (both
- *     gift-card.purchase.refunded and payment.refunded were
- *     notification-mapped), while provider-synced refunds/
- *     chargebacks for every other purpose emailed nobody.
- *     payment.refunded is now the single guest refund email, emitted
- *     by both refund paths; the gift event is an explicit ack.
- *  D3 payment.refunded for a reservation deposit resolved no
- *     recipient (Payment aggregate resolution omitted reservation).
- *  D4 Waitlist seated/expired SMS ignored smsConsent (only
- *     waitlist.notified carried it); seated also never fired for
- *     entries without a locationId.
- *  D5 Urgency was not persisted on NotificationLog, so a transiently
- *     failed urgent SMS (table-ready/order-ready) was held by quiet
- *     hours on flush; a transiently failed marketing send lost its
- *     marketing flag, so flush rechecked consent as transactional.
- *  D6 Malformed/partial notifications.config quietHours reached
- *     isQuietHour verbatim (bad timezone threw into every SMS send).
- *  D7 Staff contact alerts / admin test-sends went through guest
- *     consent + quiet hours, so a staff member who opted out as a
- *     customer silently missed the staff inbox alert.
- *  D8 A waitlisted event booking got no email until promotion.
- *  D9 Dual-channel templates name the restaurant only in the email
- *     subject, so their SMS arrived with no sender identity.
- */
-
 type Rec = Record<string, unknown>;
 const stub = {} as never;
 const configStub = {
@@ -83,12 +48,6 @@ function productionSources(): Array<{ path: string; text: string }> {
   return out;
 }
 
-/**
- * Every outbox event type production code can emit, including the
- * shapes round 15 missed: ternary eventType expressions, the
- * positional enqueueOutbox(tx, aggregate, id, 'type') helper, and
- * *_EVENT constants passed by name.
- */
 function emittedEventTypes(): Set<string> {
   const emitted = new Set<string>();
   const constants = new Map<string, string>();
@@ -127,16 +86,14 @@ function emittedEventTypes(): Set<string> {
 describe('round16 outbox event completeness (D1)', () => {
   it('every emitted event type has a template mapping or an explicit ack', () => {
     const emitted = emittedEventTypes();
-    // Sanity: the scan really sees the ternary/positional/constant
-    // shapes (round 15 saw only direct literals).
     for (const expected of [
       'reservation.hold_created', // ternary
       'reservation.no_show', // nested ternary
       'event.booking.promoted', // ternary in direct create
       'enquiry.received', // positional enqueueOutbox
-      'event.booking.waitlisted', // positional, round 16
+      'event.booking.waitlisted', 
       'reservation.deposit_refund_requested', // *_EVENT constant
-      'order.refund_requested', // *_EVENT constant (round 45B)
+      'order.refund_requested', 
       'staff.invited', // *_EVENT constant
     ]) {
       expect(emitted.has(expected)).toBe(true);
@@ -165,7 +122,6 @@ describe('round16 outbox event completeness (D1)', () => {
       new GiftCardsService(stub, configStub, stub, stub, outbox, jobs),
       new LoyaltyService(stub, jobs, outbox),
       new NotificationsService(stub, stub, stub, outbox, jobs),
-      // Round 45B: orders owns the order.refund_requested handler.
       new OrdersService(stub, stub, configStub, outbox, jobs),
       new ReservationsService(stub, stub, outbox, jobs),
       new StaffService(stub, stub, configStub, outbox),

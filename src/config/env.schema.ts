@@ -5,13 +5,6 @@ import {
   restaurantDomain,
 } from './brand';
 
-/**
- * Environment validation (fail fast with exact, field-level messages).
- * Optional integrations (Stripe/SMTP/SMS/S3) stay empty = stub/log mode
- * outside production (the Stripe stub is hard-disabled in production,
- * so empty Stripe keys there mean payments are disabled, not stubbed);
- * the app must still boot for the demo with only DATABASE_URL + JWT secrets.
- */
 const optionalString = z
   .string()
   .max(4096)
@@ -33,7 +26,6 @@ const optionalPattern = (pattern: RegExp, message: string, max = 512) =>
     (v) => v === undefined || pattern.test(v),
     message,
   );
-
 
 /** Strict boolean: only true/false/1/0/yes/no/on/off (never "0" => true). */
 const strictBoolean = (defaultValue?: boolean) => {
@@ -100,10 +92,6 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   API_PUBLIC_URL: optionalUrl,
-  /** Base for emailed reset/verify/invite links. Optional in dev
-   * (links fall back to relative paths); REQUIRED + https +
-   * non-localhost in production (superRefine below), otherwise those
-   * token links are unusable for real users. */
   FRONTEND_URL: optionalUrl,
   /** Comma-separated allowlist, e.g. "http://localhost:3000,https://example.com".
    * The localhost default is dev-only: production rejects localhost/
@@ -120,11 +108,6 @@ export const envSchema = z.object({
   JOBS_ENABLED: strictBoolean(true),
   JOBS_INTERVAL_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
   SLOW_QUERY_MS: z.coerce.number().int().min(1).max(60000).default(500),
-  /** Public menu/content/theme in-memory cache TTL (round 9).
-   * 0 disables storing (ETag/304 still served). Per-route caps apply
-   * on top (menu 30s — live availability). Multi-instance: other
-   * instances serve stale until this TTL; see
-   * src/common/cache/public-cache.service.ts. */
   PUBLIC_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(3600).default(60),
   /** Optional error tracking (off unless set; hook only, no SDK bundled).
    * DSNs carry the public key as URL username, so isHttpUrl (which
@@ -203,20 +186,12 @@ export const envSchema = z.object({
   }),
   /** Explicit JSON/urlencoded body cap (multipart uploads use MAX_UPLOAD_MB). */
   BODY_LIMIT_KB: z.coerce.number().int().min(16).max(10240).default(1024),
-  /** Per-request handler timeout: no response started within this
-   * budget -> 504 GATEWAY_TIMEOUT envelope (round 8). The HTTP
-   * server's requestTimeout (upload-inclusive) is derived in main.ts
-   * to always exceed it. Raise for slow report/export generation. */
   REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300000).default(60000),
   /** gzip/deflate response compression (off when a proxy compresses). */
   COMPRESSION_ENABLED: strictBoolean(true),
   /** Responses smaller than this are sent uncompressed. */
   COMPRESSION_THRESHOLD_BYTES: z.coerce.number().int().min(0).max(1048576).default(1024),
 
-  // Brand / template identity (round 7). Defaults = the Ember & Oak
-  // demo; a new client sets these instead of editing code. See
-  // docs/TEMPLATE-REUSE-GUIDE.md. Code prefix: existing reference
-  // codes stay valid if it changes (exact-string lookups).
   RESTAURANT_NAME: z.string().trim().min(1).max(120).default(DEFAULT_RESTAURANT_NAME),
   RESTAURANT_CODE_PREFIX: z.string().trim().toUpperCase()
     .regex(/^[A-Z][A-Z0-9]{1,5}$/, 'RESTAURANT_CODE_PREFIX must be 2-6 letters/digits starting with a letter (e.g. EO)')
@@ -231,9 +206,6 @@ export const envSchema = z.object({
     .refine((v) => { try { new Intl.Locale(v); return true; } catch { return false; } },
       'RESTAURANT_LOCALE must be a valid BCP-47 locale (e.g. en-US)')
     .default(DEFAULT_LOCALE),
-  // Unset = derived in the transform below: emberandoak.com for the
-  // demo brand, <brand>.example.com placeholder when rebranded, so a
-  // renamed deployment never inherits the demo domain (round 15).
   RESTAURANT_DOMAIN: z.string().trim().toLowerCase()
     .regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/, 'RESTAURANT_DOMAIN must be a bare domain (e.g. example.com)')
     .optional(),
@@ -260,12 +232,6 @@ export const envSchema = z.object({
   ),
   SEED_CITY: optionalBounded(120),
 
-  // Stripe (all three empty = stub/demo mode outside production,
-  // never a real charge; in production the stub paths are
-  // hard-disabled, so all-empty means payments are disabled).
-  // STRIPE_PUBLISHABLE_KEY is the ONLY Stripe key that is public-safe:
-  // it is served to the browser (GET /public/restaurant) so Stripe.js
-  // can initialise. The secret/webhook keys never leave the server.
   STRIPE_PUBLISHABLE_KEY: optionalPattern(
     /^pk_(test|live)_[A-Za-z0-9_]+$/,
     'STRIPE_PUBLISHABLE_KEY must be a Stripe publishable key (pk_test_..., pk_live_...)',
@@ -287,7 +253,20 @@ export const envSchema = z.object({
     'STRIPE_CURRENCY must be a 3-letter ISO code (e.g. usd)',
   ),
 
-  // Email (empty SMTP_HOST = log-only)
+  // Email (Gmail SMTP via EMAIL_* or legacy SMTP_* / MAIL_FROM; empty host = log-only)
+  EMAIL_HOST: optionalPattern(
+    /^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$/,
+    'EMAIL_HOST must be a hostname (no scheme, port or path)',
+    253,
+  ),
+  EMAIL_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  EMAIL_SECURE: strictBoolean(),
+  EMAIL_USER: optionalBounded(254),
+  EMAIL_PASS: optionalBounded(256),
+  EMAIL_FROM: optionalBounded(320).refine(
+    (v) => v === undefined || /<[^<>@\s]+@[^<>@\s]+>\s*$/.test(v) || /^[^<>@\s]+@[^<>@\s]+$/.test(v),
+    'EMAIL_FROM must be an email address, optionally "Name <email>"',
+  ),
   SMTP_HOST: optionalPattern(
     /^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$/,
     'SMTP_HOST must be a hostname (no scheme, port or path)',
@@ -316,28 +295,18 @@ export const envSchema = z.object({
     20,
   ),
 
-  // Storage (local disk default; S3-compatible optional)
-  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  // Storage (local disk for dev fallback; Cloudinary for production/Vercel)
+  STORAGE_DRIVER: z.enum(['local', 'cloudinary']).default('local'),
   UPLOAD_DIR: z.string().trim().min(1).max(512).default('./uploads'),
   MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(100).default(10),
-  /** https required in production when set (superRefine below):
-   * credentials/media URLs must not travel over plain http. */
-  S3_ENDPOINT: optionalUrl,
-  S3_BUCKET: optionalPattern(
-    /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/,
-    'S3_BUCKET must be a valid bucket name (3-63 lowercase chars)',
-    63,
+  CLOUDINARY_CLOUD_NAME: optionalPattern(
+    /^[a-zA-Z0-9_-]{1,128}$/,
+    'CLOUDINARY_CLOUD_NAME must be a valid Cloudinary cloud name',
+    128,
   ),
-  S3_ACCESS_KEY_ID: optionalBounded(128),
-  S3_SECRET_ACCESS_KEY: optionalBounded(256),
-  S3_REGION: z.string().trim().regex(/^[a-z0-9-]{1,32}$/, 'S3_REGION must be a region name (e.g. auto, us-east-1)').default('auto'),
-  S3_PUBLIC_BASE_URL: optionalUrl,
+  CLOUDINARY_API_KEY: optionalBounded(128),
+  CLOUDINARY_API_SECRET: optionalBounded(256),
 }).superRefine((env, ctx) => {
-  // A publishable key from the other mode (pk_test_ with sk_live_ or
-  // vice versa) can never confirm the PaymentIntents this API creates:
-  // Stripe.js would talk to the wrong mode/account and every checkout
-  // would fail in the browser. That is a plain misconfiguration in
-  // every environment, so it fails fast even outside production.
   if (env.STRIPE_PUBLISHABLE_KEY && env.STRIPE_SECRET_KEY) {
     const mode = (k: string) => k.split('_')[1];
     if (mode(env.STRIPE_PUBLISHABLE_KEY) !== mode(env.STRIPE_SECRET_KEY)) {
@@ -396,14 +365,29 @@ export const envSchema = z.object({
   if (twilioSet > 0 && twilioSet < 3) {
     partial('TWILIO_ACCOUNT_SID', 'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM_NUMBER must all be set in production (or all empty for log-only SMS)');
   }
-  if (Boolean(env.SMTP_USER) !== Boolean(env.SMTP_PASS)) {
+  const emailUser = env.EMAIL_USER ?? env.SMTP_USER;
+  const emailPass = env.EMAIL_PASS ?? env.SMTP_PASS;
+  if (Boolean(emailUser) !== Boolean(emailPass)) {
     partial(
-      env.SMTP_USER ? 'SMTP_PASS' : 'SMTP_USER',
-      'SMTP_USER and SMTP_PASS must be set together in production',
+      emailUser ? (env.EMAIL_USER ? 'EMAIL_PASS' : 'SMTP_PASS') : (env.EMAIL_PASS ? 'EMAIL_USER' : 'SMTP_USER'),
+      'EMAIL_USER and EMAIL_PASS (or SMTP_USER and SMTP_PASS) must be set together in production',
     );
   }
-  if (env.STORAGE_DRIVER === 's3' && !(env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY)) {
-    partial('S3_BUCKET', 'STORAGE_DRIVER=s3 requires S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY in production');
+  const cloudinarySet = [
+    env.CLOUDINARY_CLOUD_NAME,
+    env.CLOUDINARY_API_KEY,
+    env.CLOUDINARY_API_SECRET,
+  ].filter(Boolean).length;
+  if (env.STORAGE_DRIVER === 'cloudinary' && cloudinarySet < 3) {
+    partial(
+      'CLOUDINARY_CLOUD_NAME',
+      'STORAGE_DRIVER=cloudinary requires CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in production',
+    );
+  } else if (cloudinarySet > 0 && cloudinarySet < 3) {
+    partial(
+      'CLOUDINARY_CLOUD_NAME',
+      'CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET must all be set together in production',
+    );
   }
   // TRUST_PROXY=true trusts X-Forwarded-For from ANY client: rate limits
   // keyed on req.ip become spoofable. Behind a proxy use the hop count.
@@ -479,26 +463,18 @@ export const envSchema = z.object({
       });
     }
   }
-  // S3 endpoint/public base: when set, https only in production —
-  // signed requests and public media URLs must not go over plain
-  // http. Applies even while STORAGE_DRIVER=local (a set-but-http
-  // value is a misconfiguration waiting for the driver flip), and
-  // a local MinIO must sit behind an https proxy in production.
-  for (const key of ['S3_ENDPOINT', 'S3_PUBLIC_BASE_URL'] as const) {
-    const v = env[key];
-    if (v && new URL(v).protocol !== 'https:') {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: [key],
-        message: `${key} must use https in production when set (put a local S3/MinIO behind an https proxy), or be left unset`,
-      });
-    }
-  }
 }).transform((env) => {
   const domain = restaurantDomain({
     RESTAURANT_NAME: env.RESTAURANT_NAME,
     RESTAURANT_DOMAIN: env.RESTAURANT_DOMAIN,
   });
+  const effectiveHost = env.EMAIL_HOST ?? env.SMTP_HOST;
+  const effectivePort = env.EMAIL_PORT ?? env.SMTP_PORT;
+  const effectiveSecure = env.EMAIL_SECURE ?? env.SMTP_SECURE;
+  const effectiveUser = env.EMAIL_USER ?? env.SMTP_USER;
+  const effectivePass = env.EMAIL_PASS ?? env.SMTP_PASS;
+  const effectiveFrom =
+    env.EMAIL_FROM ?? env.MAIL_FROM ?? `${env.RESTAURANT_NAME} <no-reply@${domain}>`;
   return {
     ...env,
     RESTAURANT_DOMAIN: domain,
@@ -508,8 +484,18 @@ export const envSchema = z.object({
     SEED_OWNER_NAME: env.SEED_OWNER_NAME ?? `${env.RESTAURANT_NAME} Owner`,
     SEED_DEMO_CUSTOMER_EMAIL:
       env.SEED_DEMO_CUSTOMER_EMAIL ?? `demo@${domain}`,
-    MAIL_FROM:
-      env.MAIL_FROM ?? `${env.RESTAURANT_NAME} <no-reply@${domain}>`,
+    EMAIL_HOST: effectiveHost,
+    EMAIL_PORT: effectivePort,
+    EMAIL_SECURE: effectiveSecure,
+    EMAIL_USER: effectiveUser,
+    EMAIL_PASS: effectivePass,
+    EMAIL_FROM: effectiveFrom,
+    SMTP_HOST: effectiveHost,
+    SMTP_PORT: effectivePort,
+    SMTP_SECURE: effectiveSecure,
+    SMTP_USER: effectiveUser,
+    SMTP_PASS: effectivePass,
+    MAIL_FROM: effectiveFrom,
     STRIPE_CURRENCY: (env.STRIPE_CURRENCY ?? env.RESTAURANT_CURRENCY).toLowerCase(),
   };
 });
@@ -525,7 +511,7 @@ export function validateEnv(config: Record<string, unknown>): Env {
     );
     throw new Error(
       `Invalid environment configuration:\n${lines.join('\n')}\n` +
-        'Copy apps/api/.env.example to apps/api/.env and fill the required values.',
+        'Copy .env.example to .env and fill the required values.',
     );
   }
   return parsed.data;

@@ -19,19 +19,10 @@ import {
   validateDayHours,
 } from './restaurant-config-shared';
 
-/**
- * Special-date projection (round 15): `date` is a @db.Date business
- * date — emit YYYY-MM-DD like the input and the reservation
- * serializer, not a midnight-UTC datetime.
- */
 export function presentSpecialDate<T extends { date: Date }>(row: T) {
   return { ...row, date: row.date.toISOString().slice(0, 10) };
 }
 
-/**
- * Weekly hours, special dates and service periods. Moved verbatim from
- * RestaurantConfigService (round-10 split).
- */
 export class RestaurantConfigHours extends RestaurantConfigCollaborator {
   // ------------------------------------------------------------------ hours
   async listHours(query: LocationScopedQueryDto) {

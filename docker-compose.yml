@@ -30,5 +30,22 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ember-oak-api
+    profiles: ["app"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ember}:${POSTGRES_PASSWORD:-ember-local-password}@postgres:5432/${POSTGRES_DB:-ember_oak}?schema=public
+    ports:
+      - "127.0.0.1:4000:4000"
 volumes:
   ember-oak-pgdata:

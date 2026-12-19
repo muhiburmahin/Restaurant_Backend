@@ -1,11 +1,5 @@
 import { DashboardService } from './dashboard.service';
 
-/**
- * Round-3 perf: periodMetrics derives covers/order totals/deposits/
- * gift-card totals from groupBy rows instead of separate aggregates,
- * reviewsPending is fetched once, and non-financial roles skip the
- * money queries entirely instead of computing then stripping them.
- */
 interface DashboardSummary {
   financialsVisible: boolean;
   reservations: { total: number; coversBooked: number };
@@ -124,7 +118,6 @@ function makePrisma() {
     siteSetting: {
       findUnique: jest.fn(async () => ({ value: { commissionRatePercent: 20 } })),
     },
-    // Round-5 time-series + alerts queries.
     reservationPolicy: {
       findFirst: jest.fn(async () => ({ depositPartyThreshold: 6 })),
     },
@@ -164,7 +157,6 @@ describe('DashboardService.summary (round-3 perf)', () => {
       waitlistWaiting: 2, overdueEnquiries: 3, reviewsPending: 7,
       largeParties: 0, allergyFlags: 0,
     });
-    // Round-5: zero-filled daily series for the 7d range + alerts list.
     expect(result.timeSeries).toHaveLength(7);
     expect(result.timeSeries[0]?.totalChargedCents).toBe(0);
     expect(result.alerts).toEqual([]);

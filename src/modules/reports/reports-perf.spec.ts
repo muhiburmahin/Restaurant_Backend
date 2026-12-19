@@ -1,10 +1,5 @@
 import { ReportsService } from './reports.service';
 
-/**
- * Round-3 perf: revenue totals, reservation totals and gift-card
- * liability are derived from groupBy rows already fetched; the separate
- * aggregates are gone (mocks throw if they are called again).
- */
 interface RevenueReport {
   totals: { orders: number; totalChargedCents: number; merchandiseSubtotalCents: number; netAfterRefundsCents: number; commissionableBaseCents: number };
   commissionSavedEstimate: { amountCents: number };

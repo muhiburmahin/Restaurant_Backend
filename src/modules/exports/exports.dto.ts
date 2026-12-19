@@ -1,22 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-/**
- * Exports response DTOs (round 23B) — OpenAPI documentation of the
- * exact objects ExportsService.create() / list() / detail() return
- * (presentJob output). Documentation only; nothing here runs at
- * request time.
- *
- * The storage key is never exposed: presentJob strips `fileUrl` and
- * reports `hasFile` instead, so no fileUrl appears in these schemas.
- *
- * Enum values mirror prisma/schema.prisma (ExportFormat /
- * ExportJobStatus); spelled out instead of imported so the DTO file
- * stays free of a Prisma-client dependency, matching
- * auth-response.dto.ts style. `type` is a plain String column, so it
- * is documented as a string with the known values listed rather than
- * a closed enum a legacy row could violate.
- */
-
 export const EXPORT_FORMAT_VALUES = ['CSV', 'PDF'] as const;
 
 export const EXPORT_JOB_STATUS_VALUES = [
@@ -25,11 +8,6 @@ export const EXPORT_JOB_STATUS_VALUES = [
 
 const TIMESTAMP_EXAMPLE = '2026-12-18T05:00:00.000Z';
 
-/**
- * One export job (data of GET /admin/exports/:id and each item of
- * GET /admin/exports). A completed job's file expires 7 days after
- * creation; after expiry the file is deleted and status is EXPIRED.
- */
 export class ExportJobDto {
   @ApiProperty({ example: 'clx1a2b3c0000abcd1234efgh' })
   id!: string;

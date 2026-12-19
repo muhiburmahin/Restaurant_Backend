@@ -29,13 +29,6 @@ import {
 import { writeAudit } from '../modules/audit-logs/shared.util';
 import { NotificationsService } from '../modules/notifications/notifications.service';
 
-/**
- * Round-6 observability/ops hardening proofs:
- * readiness (DB + migrations), graceful shutdown drain, advisory-lock
- * tick exclusion, dead-letter visibility/retry, request-id propagation
- * into outbox/audit/logs, exactly-once metrics, PII-safe structured logs.
- */
-
 describe('readiness: migration state', () => {
   const expected = [
     { name: '0001_init', checksum: 'aaa' },

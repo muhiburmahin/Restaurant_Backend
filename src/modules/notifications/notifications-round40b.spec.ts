@@ -1,17 +1,3 @@
-/**
- * Round-40B generic notification dedupe (no-schema subset).
- *
- * Generic EVENT_NOTIFICATIONS sends were at-least-once across
- * outbox redelivery: the facade dropped event.id, send() delivered
- * then logged, and NotificationLog has no dedupe column, so a
- * crash/timeout/reclaim after delivery re-sent on redelivery
- * (second email/SMS, or a second QUEUED row). Dedupe now claims
- * `<eventId>:<templateKey>:<channel>` on the existing
- * IdempotencyRecord unique (scope, key) before the provider call
- * and completes it in the log-row transaction. Migration 0008
- * spec (owner migration, not created here) is in
- * notifications-delivery.service.ts.
- */
 import {
   DEDUPE_CLAIM_STALE_MS, NOTIFICATION_DEDUPE_SCOPE,
   NotificationsDeliveryService, notificationDedupeKey,
@@ -65,9 +51,6 @@ function rig() {
         return null;
       }),
     },
-    // Round 55B: recipient/code derive from the aggregate row;
-    // the handler payloads below still carry legacy identity,
-    // which is now ignored in favour of this row.
     reservation: {
       findUnique: jest.fn(async () => ({
         id: 'res-1', code: 'EO-1', guestName: 'Ada',

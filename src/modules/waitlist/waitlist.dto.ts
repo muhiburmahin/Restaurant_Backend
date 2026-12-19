@@ -112,15 +112,6 @@ export class WaitlistActionDto {
   tableId?: string;
 }
 
-/**
- * Waitlist response DTOs (round 24A) — OpenAPI documentation of
- * WaitlistContext.serialize (guest base shape; admin adds phone /
- * allergy / consent / locationId) and the guest/admin wrappers in
- * waitlist-guest.ts / waitlist-admin.ts. Documentation only.
- * Enum values mirror prisma/schema.prisma (WaitlistStatus);
- * preferredWindow is a plain String column (join validates
- * ASAP/18-19/19-20/20+), so it stays an open nullable string.
- */
 export const WAITLIST_STATUS_VALUES = [
   'WAITING', 'NOTIFIED', 'CLAIMED', 'SEATED', 'LEFT', 'EXPIRED', 'REMOVED',
 ] as const;
@@ -142,11 +133,6 @@ export class WaitlistTableResponseDto {
   @ApiProperty({ example: 'T12', description: 'Empty string if the label was not recorded on the notify event' }) label!: string;
 }
 
-/**
- * Guest waitlist view (serialize with guest=true): no phone, allergy
- * note or SMS consent echoed back. Returned by position lookup,
- * claim, extend and leave; join adds alreadyWaiting.
- */
 export class WaitlistEntryResponseDto {
   @ApiProperty({ example: 'clx1a2b3c0000abcd1234efgh' }) id!: string;
   @ApiProperty({ example: 'clx1a2b3c0000abcd1234efgh', description: 'Entry code for guest lookup — same value as id' }) code!: string;
@@ -185,11 +171,6 @@ export class AdminWaitlistListResponseDto {
   @ApiProperty({ type: PageMetaDto }) meta!: PageMetaDto;
 }
 
-/**
- * data of POST /admin/waitlist/:id/seat: admin entry view plus the
- * walk-in reservation created for the bound table (ids null when no
- * table/reservation could be bound).
- */
 export class SeatWaitlistResponseDto extends AdminWaitlistEntryResponseDto {
   @ApiProperty({ type: 'string', nullable: true }) reservationId!: string | null;
   @ApiProperty({ type: 'string', nullable: true, example: 'EO-RES-1001-X7K2' }) reservationCode!: string | null;

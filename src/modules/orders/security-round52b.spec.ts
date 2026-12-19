@@ -1,21 +1,3 @@
-/**
- * Round 52B: order reason/pickupCode DB derivation + strip.
- *
- * Round 51B stripped order notification identity snapshots but
- * kept two residuals because resolveAggregate('Order') did not
- * derive them: order.cancelled carried the free-text `reason`
- * and order.status_changed carried the `pickupCode` collection
- * secret (admin templates may render {reason}/{pickupCode}).
- * Now the handler derives both from the Order row — reason from
- * cancelReason (null after anonymize scrub -> empty render,
- * mirroring Reservation in 49B) and pickupCode gated by
- * pickupCodeVisible on the row's current status (the same
- * predicate the creation site applied to the target status, so
- * the secret is never exposed pre-READY) — and both creation
- * payloads are stripped. Legacy payloads still process with
- * their values honoured, consistent with 49B legacy handling
- * (payload spread first, DB derivation fills only undefined).
- */
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { NotificationsOutboxService } from '../notifications/notifications-outbox.service';

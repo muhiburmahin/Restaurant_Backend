@@ -15,23 +15,9 @@ import {
 import { writeAudit } from '../audit-logs/shared.util';
 import { PaymentsCollaborator, WEBHOOK_CLAIM_STALE_MS } from './payments-shared';
 
-/**
- * Signed Stripe webhook intake: signature verification, event claim /
- * dedupe (stripeEventId + stale-claim reclaim) and dispatch. Moved
- * verbatim from PaymentsService (round-10 split); settlement and refund
- * sync run through the ports in payments-shared.ts.
- */
 export class PaymentsWebhooks extends PaymentsCollaborator {
   // ------------------------------------------------------------ webhook
 
-  /**
-   * POST /payments/stripe/webhook. Raw body + signature verification
-   * whenever STRIPE_WEBHOOK_SECRET is set — even if the secret key is
-   * absent (a throwaway client can still verify HMAC signatures).
-   * With no webhook secret the endpoint runs in labelled stub mode and
-   * accepts unsigned demo events; it can never move real money because
-   * no real Stripe account is connected in that configuration.
-   */
   async handleWebhook(rawBody: Buffer | undefined, signature: string | undefined) {
     const webhookSecret = this.config.get('STRIPE_WEBHOOK_SECRET', { infer: true });
     let event: { id: string; type: string; api_version?: string | null; data: { object: Record<string, unknown> } };

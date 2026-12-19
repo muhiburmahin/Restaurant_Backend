@@ -15,23 +15,6 @@ import { AppError, ErrorCodes } from '../../common/errors/app-error';
 import { isDraining } from '../../common/utils/shutdown.util';
 import { PrismaService } from '../../database/prisma.service';
 
-/**
- * Health routes live OUTSIDE the /api/v1 prefix (excluded in main.ts):
- *   GET /health/live   process is up
- *   GET /health/ready  process + database + migrations current (503 otherwise)
- *
- * Readiness truly checks migration state (round-6): a bare SELECT 1
- * reported ready against an unmigrated / half-migrated / drifted
- * database, so a deploy that skipped `prisma migrate deploy` took
- * traffic and 500'd on missing tables. Expected migrations come from
- * prisma/migrations on disk (name + sha256 of migration.sql, matching
- * the checksum Prisma records); applied state comes from
- * _prisma_migrations. Pending, failed (started, never finished, not
- * rolled back), checksum-drifted and unknown-to-this-build migrations
- * all make the instance unready. Only migration NAMES are reported —
- * no checksums, no connection details.
- */
-
 export interface ExpectedMigration {
   name: string;
   checksum: string;
@@ -82,9 +65,6 @@ export function evaluateMigrations(
     .filter((name) => !appliedNames.has(name));
 
   return {
-    // Fail closed (round 12): an empty expected set means the deploy
-    // artifact lost prisma/migrations — that must never read as
-    // "migrations current" against an unmigrated database.
     ok:
       expected.length > 0 &&
       pending.length === 0 &&
@@ -127,8 +107,6 @@ export function loadExpectedMigrations(): ExpectedMigration[] {
         .digest('hex'),
     }));
   if (migrations.length === 0) {
-    // Partial deploy artifact: fail closed (503) rather than caching
-    // an empty expected set that reads as ready (round 12).
     throw new Error(
       'prisma/migrations contains no migrations; readiness cannot verify migration state.',
     );

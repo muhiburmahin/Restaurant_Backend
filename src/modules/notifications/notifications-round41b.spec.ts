@@ -1,27 +1,3 @@
-/**
- * Round-41B: notifications flush DB-clock adoption + handler
- * timeout alignment.
- *
- * 1. flush-queued was the last job ignoring the tick's DB-anchored
- *    now (round 40C threaded the other 10): its claim-lease,
- *    quiet-hours, stale-reminder and retry decisions ran on the
- *    instance clock. The closure now forwards tickNow, and
- *    flushQueued reads an advancing anchored clock (anchor +
- *    elapsed) so claim tokens are stamped at claim time, not
- *    tick-start — a >10m flush previously claimed late rows with
- *    an already-expired lease token another flusher could steal.
- * 2. SMTP 3 attempts worst-case ~121s outlived the 30s outbox
- *    handler timeout (round 37C flag): the drainer abandoned the
- *    handler mid-send, marked the event for retry after the 1m
- *    backoff, and only round-40B dedupe (generic events) / the
- *    payment.succeeded CAS absorbed the duplicate. Now the
- *    handler path makes one SMTP attempt (transient failure
- *    logs a QUEUED retry row; flush re-sends with the full
- *    budget under its 10m lease) and notification handlers
- *    register a 120s timeout covering the worst invocation
- *    (2 emails + SMS + DB margin), inside the outbox deliver
- *    budget and the jobs tick budget.
- */
 import {
   JOB_TIMEOUT_MS, TICK_BUDGET_MS,
 } from '../../common/jobs/jobs.service';

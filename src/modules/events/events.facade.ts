@@ -1,7 +1,3 @@
-/**
- * Events facade — the single front door other code calls for events; it
- * passes each job to the admin, booking, capacity or queries service.
- */
 import {
   Injectable, Logger, OnModuleInit, Optional,
 } from '@nestjs/common';
@@ -17,24 +13,6 @@ import { EventsBookingService } from './events-booking.service';
 import { EventsCapacityService } from './events-capacity.service';
 import { EventsQueriesService } from './events-queries.service';
 
-/**
- * EventsService — facade over the split collaborators:
- * - EventsCapacityService: seat accounting, waitlist promotion,
- *   stale-hold expiry, seats-left presentation.
- * - EventsQueriesService: public/admin event and booking reads.
- * - EventsBookingService: book / payment intent / stub confirm /
- *   cancel.
- * - EventsAdminService: event + tier management, check-in.
- * - events.dto.ts / events-helpers.ts: DTOs and pure helpers.
- *
- * The public API, constructor signature and lifecycle behaviour are
- * identical to the pre-split service; collaborators are composed
- * here (not Nest providers) so manual construction in specs and the
- * module wiring stay unchanged. The class lives in this file (not
- * events.service.ts) so the controller/module extracted from the old
- * single file can import it without an import cycle through the
- * events.service.ts re-export barrel.
- */
 @Injectable()
 export class EventsService implements OnModuleInit {
   private readonly logger = new Logger(EventsService.name);
@@ -56,9 +34,6 @@ export class EventsService implements OnModuleInit {
     this.admin = new EventsAdminService(prisma, this.capacity, payments, this.logger);
   }
 
-  // Round 37C: re-init guard. Jobs register by name (overwrite),
-  // but outbox handlers are fresh closures each init and dedupe
-  // only by identity — a second init double-delivered every event.
   private jobsInitialized = false;
 
   onModuleInit(): void {

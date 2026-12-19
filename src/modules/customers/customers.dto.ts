@@ -1,5 +1,3 @@
-/** Customer segments and request DTOs (round-11 split from
- * customers.service.ts; re-exported by the facade). */
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsArray, IsBoolean, IsEmail, IsEnum, IsOptional, IsString, MaxLength, ArrayMaxSize } from 'class-validator';
 import type { DietaryTagCode } from '@prisma/client';

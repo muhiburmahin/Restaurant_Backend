@@ -3,27 +3,8 @@ import { AppError, ErrorCodes } from '../../common/errors/app-error';
 import type { PrismaService } from '../../database/prisma.service';
 import { writeAudit as writeAuditRedacted } from '../audit-logs/shared.util';
 
-/**
- * Shared helpers for Worker D modules (restaurant-config, menu,
- * promotions, public-content, media). Kept inside restaurant-config
- * because common/ is owned by the foundation worker; sibling modules
- * import from here. Pure functions + best-effort audit writes only —
- * no Nest providers, so no cross-module DI coupling.
- */
-
 const auditLogger = new Logger('AuditLog');
 
-/**
- * Audit log on sensitive admin writes. Best-effort by design: the
- * business write has already committed when this runs, so an audit
- * failure is logged loudly instead of returning a 500 for a change
- * that actually applied. Delegates to the audit-logs writer so
- * before/after snapshots are redacted identically everywhere
- * (round-6: this copy previously stored snapshots unredacted).
- * (Transactional-outbox flows such as the contact form write their
- * outbox row inside the business transaction and do not rely on
- * this helper.)
- */
 export async function writeAudit(
   prisma: PrismaService,
   params: {

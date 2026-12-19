@@ -1,16 +1,5 @@
-/**
- * Reviews validation — checks new reviews, moderation, replies and filters
- * before they reach the service.
- */
 import { z } from 'zod';
 import { enumSchema, listQuerySchema, strictObject } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring the reviews DTOs (strict unknown-key
- * rejection; same bounds/messages as class-validator). Optional body
- * fields accept null/undefined like @IsOptional(); list queries re-add
- * the skip/take values services read from PaginationDto.
- */
 
 export const createReviewSchema = strictObject({
   authorName: z.string({ required_error: "authorName is required", invalid_type_error: "authorName must be a string" }).max(80, { message: "authorName must be at most 80 characters" }),

@@ -1,5 +1,3 @@
-/** Guest waitlist flow: join, lookup, claim, extend, leave
- * (round-11 split from WaitlistService). */
 import { HttpStatus } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { AppError, ErrorCodes } from '../../common/errors/app-error';

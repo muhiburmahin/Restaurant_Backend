@@ -5,15 +5,6 @@ import {
   USER_STATUS_VALUES,
 } from '../auth/dto/auth-response.dto';
 
-/**
- * Staff response DTOs (round 24D) — OpenAPI documentation of the
- * exact shapes returned by StaffAdminService / StaffInvitesService
- * (toStaffView projection). Documentation only.
- * The set-password invite token/URL is never in any response: it
- * travels only in the outbox email (deliverInvite); responses carry
- * inviteExpiresAt / pendingInviteExpiresAt instead.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TS = '2026-12-18T00:00:00.000Z';
 

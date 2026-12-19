@@ -1,7 +1,3 @@
-/**
- * Events admin service — admins create, change and delete events and ticket
- * tiers, and check guests in.
- */
 import type { Logger } from '@nestjs/common';
 import type { EventBooking } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
@@ -12,10 +8,6 @@ import type { UpsertEventDto, UpsertTierDto } from './events.dto';
 import { bookedWhere } from './events-helpers';
 import { EventsCapacityService } from './events-capacity.service';
 
-/**
- * Admin event/tier management and booking check-in.
- * Composed by EventsService.
- */
 export class EventsAdminService {
   constructor(
     private readonly prisma: PrismaService,

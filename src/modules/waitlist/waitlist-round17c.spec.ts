@@ -1,4 +1,3 @@
-/** Round 17C adversarial: fairness scan bound, dedupe scan, claimed removal. */
 import { WaitlistService } from './waitlist.service';
 import { joinWaitlistSchema } from './waitlist.validation';
 

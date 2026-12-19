@@ -3,16 +3,6 @@ import { join } from 'path';
 import type { INestApplication } from '@nestjs/common';
 import type { OpenAPIObject } from '@nestjs/swagger';
 
-/**
- * Round-12 frontend-contract readiness: the OpenAPI document generated
- * from the app (same builder main.ts serves at /api/docs) must be a
- * complete contract, and the committed snapshot docs/api/openapi.json
- * must match it exactly — regenerate with `npm run docs:openapi`.
- *
- * Preview mode instantiates no providers: no database, jobs or HTTP
- * listener starts, so this runs anywhere the unit suite runs.
- */
-
 const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 
 interface OperationLike {

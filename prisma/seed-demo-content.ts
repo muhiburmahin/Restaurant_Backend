@@ -1,21 +1,3 @@
-/**
- * Round-14 demo content catalogue — the guest-visible sample dataset
- * the seed installs so a fresh frontend demo looks like a real,
- * trading restaurant instead of a skeleton (menu was 6 dishes).
- *
- * Pure data, no Prisma import: prisma/seed.ts upserts it with
- * update:{} (idempotent, non-destructive — admin edits survive a
- * re-seed, and re-seeding an older database only ADDS the rows it
- * does not have yet). Every pre-round-14 slug/id is preserved
- * verbatim so existing databases converge instead of duplicating.
- *
- * Honesty rules kept from the original seed: sample copy is labelled
- * "Sample …", team/supplier names are placeholders (never invented
- * real people or businesses), press/legal stay placeholders, and
- * dish photos reuse the small licensed image pool shipped in
- * apps/web/public/images until real photography is supplied.
- */
-
 export type SeedDietary = 'VEGETARIAN' | 'VEGAN' | 'GLUTEN_FREE' | 'SPICY';
 export type SeedAllergen = 'NUTS' | 'DAIRY' | 'GLUTEN' | 'SHELLFISH' | 'EGG' | 'SOY';
 export type SeedBadge = 'NEW' | 'POPULAR' | 'CHEFS_PICK' | 'SIGNATURE';
@@ -27,7 +9,6 @@ export interface SeedModifierOption {
 export interface SeedModifierGroup {
   /** Stable key; group id is seed-mod-<dishSlug>-<key> unless id set. */
   key: string;
-  /** Override only to preserve a pre-round-14 group id. */
   id?: string;
   name: string;
   isRequired?: boolean;
@@ -37,7 +18,6 @@ export interface SeedModifierGroup {
 }
 export interface SeedVariant {
   key: string;
-  /** Override only to preserve a pre-round-14 variant id. */
   id?: string;
   name: string;
   priceDeltaCents: number;
@@ -86,11 +66,6 @@ const tempGroup = (): SeedModifierGroup => ({
   ],
 });
 
-/**
- * 32 dishes: starters 7 · mains 9 · sides 5 · desserts 5 · drinks 6.
- * Grouped by section; the six original dishes stay first in their
- * section so sortOrder on an older database still reads sensibly.
- */
 export const SEED_DISHES: SeedDish[] = [
   // ---------------------------------------------------------- starters
   { slug: 'charred-leeks', name: 'Charred Leeks, Romesco', section: 'starters', category: 'dinner', priceCents: 1600, image: '/images/dish-charred-leeks.webp', description: 'Sample dish: ember-charred leeks, romesco, almond.', ingredients: 'Leeks, roasted peppers, almonds, sherry vinegar, herbs', prepMinutes: 12, dietary: ['VEGAN', 'GLUTEN_FREE'], allergens: ['NUTS'], badges: ['POPULAR'] },
@@ -162,7 +137,6 @@ export const SEED_DISHES: SeedDish[] = [
   { slug: 'cold-brew-tonic', name: 'Cold Brew Tonic', section: 'drinks', category: 'drinks', priceCents: 900, image: '/images/gallery-bar.webp', description: 'Sample drink: slow cold brew over tonic, orange oils, plenty of ice.', ingredients: 'Cold brew coffee, tonic, orange', prepMinutes: 4, dietary: ['VEGAN', 'GLUTEN_FREE'], allergens: [] },
 ];
 
-/** Menu sections in display order (sides added round 14). */
 export const SEED_MENU_SECTIONS = [
   { slug: 'starters', name: 'Starters', sortOrder: 1, description: 'Small plates from the hearth to begin.' },
   { slug: 'mains', name: 'Mains', sortOrder: 2, description: 'Wood-fired mains, cooked to order.' },

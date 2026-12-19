@@ -7,22 +7,11 @@ export function normalizeCode(code: string): string {
   return code.trim().toUpperCase();
 }
 
-/**
- * UTF-8 byte-order mark prefixed to every CSV download (round 20A):
- * Excel on Windows otherwise guesses a legacy code page and mojibakes
- * unicode guest names; Sheets/LibreOffice strip it. It precedes the
- * header row only, and csvSafeCell still apostrophe-prefixes a
- * formula-shaped first cell, so the BOM cannot un-neutralise it —
- * Excel strips the BOM, then sees the leading apostrophe (text).
- */
 export const CSV_UTF8_BOM = '\uFEFF';
 
 /** CSV formula-injection neutralization (exports opened in Excel/Sheets). */
 export function csvSafeCell(value: unknown): string {
   const text = value === null || value === undefined ? '' : String(value);
-  // Excel/Sheets still treat " =2+5" (leading space/tab/CR) as a formula.
-  // | and % are formula starters in some spreadsheet apps (round 20A);
-  // mid-string occurrences ("10% off", "a|b") are left untouched.
   const neutralized = /^[\s\t\r]*[=+\-@|%]/.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(neutralized)
     ? `"${neutralized.replace(/"/g, '""')}"`
@@ -51,9 +40,6 @@ export function isNonPublicIp(host: string): boolean {
   }
   if (h.includes(':')) {
     if (h === '::' || h === '::1') return true;
-    // Expanded forms (round 19C): 0:0:0:0:0:0:0:1 is loopback and
-    // 0:...:0 is unspecified, though URL parsing normally compresses
-    // them before they reach here.
     if (/^(?:0+:){7}0*1$/.test(h) || /^(?:0+:){7}0+$/.test(h)) return true;
     // IPv4-mapped/compatible: ::ffff:7f00:1 or ::ffff:127.0.0.1
     const mapped = /^::(?:ffff:)?(.+)$/.exec(h);

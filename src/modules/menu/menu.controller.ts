@@ -129,11 +129,6 @@ import {
 
 @ApiTags('public-menu')
 @ApiErrorEnvelopeResponses()
-// Cached 30s max: payload carries live availability (86/schedules),
-// so it must never go stale for long. Admin writes invalidate.
-// Round 21A: @PublicCache sits on each method (not the class) so its
-// OpenAPI cache-header declaration survives — a class-level 200
-// response is replaced by each method's 200 in Swagger.
 @Controller('public/menu')
 export class PublicMenuController {
   constructor(private readonly service: MenuService) {}
@@ -146,9 +141,6 @@ export class PublicMenuController {
       'Public menu tree with server-side filters (?search=&dietary=VEGAN,GLUTEN_FREE&excludeAllergens=NUTS&signature=true): menus/sections/categories/items with variants, modifiers, allergens, dietary tags and live availability (86d items marked soldOut)',
   })
   @PublicCache({ namespace: 'menu', maxTtlSeconds: 30 })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiQuery({ name: 'menu', required: false, example: 'dinner' })
   @ApiQuery({ name: 'kind', required: false, example: 'DINE_IN' })
   getMenu(@Query(new ZodValidationPipe(publicMenuQuerySchema)) query: PublicMenuQueryDto) {
@@ -169,11 +161,6 @@ export class PublicMenuController {
   }
 }
 
-/**
- * Admin menu manager. Reads need menu.read, writes menu.manage;
- * the 86-board toggle needs only menu.availability (KITCHEN holds
- * that, not full menu CRUD, in the seeded matrix).
- */
 @ApiTags('admin-menu')
 @ApiBearerAuth()
 @ApiErrorEnvelopeResponses()

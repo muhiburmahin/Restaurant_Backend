@@ -1,35 +1,3 @@
-/**
- * Round 50B: loyalty earn trust + payments settlement payload strip.
- *
- * - loyalty.earn_reservation trusted payload userId +
- *   depositCreditCents, so a poisoned row could over-grant points
- *   to the wrong user. The handler now ignores the payload
- *   entirely: recipient + earn basis (captured deposit net of
- *   succeeded refunds and recorded forfeits) derive from DB state
- *   for the aggregate reservation, which must be COMPLETED with a
- *   signed-in guest or the event refuses visibly (throw). Legacy
- *   payloads process with the old fields ignored; dedupe is the
- *   unchanged prior-transaction check in earn(). earn_order was
- *   already an unread acknowledgement (no trust shape).
- *   Residuals (creation sites outside this round's scope):
- *   reservations-admin still enqueues userId/depositCreditCents
- *   and orders still enqueues code/userId/points on earn_order —
- *   both now unread, strip at creation in a later round.
- * - Payments settlement payloads carried the guest code
- *   credential (order.paid / payment.duplicate_paid /
- *   payment.paid_after_cancel) and full guest identity
- *   (reservation.confirmed), plus providerRef on
- *   gift-card.purchase.paid. All stripped to ids/numbers/dates;
- *   the notifications handler DB-derives recipient/name/code
- *   (round 49B) and the gift-cards handler reads only paymentId.
- *   amountCents/source kept (payment snapshot the templates
- *   render {amount} from; fixed internal provenance strings).
- * - payment.refunded / gift-card.purchase.refunded free-text
- *   reason stripped (template/handler never read it; reason stays
- *   on the Refund row/audit). payment.alert reason KEPT: the
- *   staff-only template renders {reason}, the handler does not
- *   DB-derive it, and reasons are fixed internal strings.
- */
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import { NotificationsOutboxService } from '../notifications/notifications-outbox.service';
 import { PaymentsContext } from './payments-shared';
@@ -400,7 +368,6 @@ describe('round50B stripped reservation.confirmed still renders', () => {
           id: 'r1', code: 'EO-RES-1000-REAL', guestName: 'Ada Lovelace',
           guestPhone: '+15550100', guestEmail: 'ada@example.com',
           partySize: 4, userId: 'u-real',
-          // Round 56B: deposit + schedule derive from the row.
           depositRequiredCents: 7000,
           date: new Date('2026-12-20T00:00:00.000Z'), time: '19:00',
           startsAt: new Date('2026-12-20T00:00:00.000Z'),

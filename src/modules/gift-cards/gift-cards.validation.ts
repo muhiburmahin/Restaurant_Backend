@@ -1,18 +1,7 @@
-/**
- * Gift-cards validation — checks gift-card orders, balance checks, corporate
- * orders and admin requests before they reach the service.
- */
 import { z } from 'zod';
 import { enumSchema, listQuerySchema, strictObject } from '../../common/validation/zod-helpers';
 import { isSafeImageUrl } from '../../common/utils/security.util';
 import { SLUG_PATTERN } from '../../common/dto/validators';
-
-/**
- * Round-7 Zod schemas mirroring the gift-cards DTOs (strict unknown-key
- * rejection; same bounds/messages as class-validator). Optional body
- * fields accept null/undefined like @IsOptional(); list queries re-add
- * the skip/take values services read from PaginationDto.
- */
 
 export const createGiftCardOrderSchema = strictObject({
   amountCents: z.number({ required_error: "amountCents is required", invalid_type_error: "amountCents must be a whole number" }).finite({ message: "amountCents must be a whole number" }).int({ message: "amountCents must be a whole number" }).min(1, { message: "amountCents must be at least $0.01" }).max(100000, { message: "amountCents must be at most $1,000.00" }),

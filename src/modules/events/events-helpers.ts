@@ -13,12 +13,6 @@ export const BOOKING_STATUSES = [
   'CONFIRMED', 'PENDING_PAYMENT', 'WAITLISTED', 'CANCELLED', 'ATTENDED', 'NO_SHOW',
 ] as const;
 
-/**
- * Paid bookings are PENDING_PAYMENT (a real DB status since migration
- * 0003) until payment.succeeded moves them to CONFIRMED. The seat-hold
- * deadline is stored in EventBooking.holdExpiresAt, set atomically with
- * the status on create/promotion and cleared on confirm/cancel/expire.
- */
 export function holdDeadline(from = new Date(), cap?: Date): Date {
   const deadline = new Date(from.getTime() + EVENT_HOLD_MINUTES * 60_000);
   // A hold never extends past the event start: booking closes at
@@ -37,12 +31,6 @@ export function presentBooking<T extends {
   };
 }
 
-/**
- * Seats actually held: confirmed/attended bookings + unexpired payment
- * holds. A PENDING_PAYMENT row with no deadline should not exist (create,
- * promotion and the 0003 backfill all set one); it is counted as held —
- * never oversell on bad data — until the expiry sweep clears it.
- */
 function bookedStatusWhere(now: Date): Prisma.EventBookingWhereInput {
   return {
     OR: [
@@ -63,11 +51,6 @@ export function bookedWhere(eventId: string, tierId?: string, now = new Date()):
   };
 }
 
-/**
- * Round-31C: same booked-seats predicate for a page of events, so list
- * presentation is one groupBy by (eventId, tierId) instead of an
- * aggregate per event plus one per tier.
- */
 export function bookedWhereForEvents(
   eventIds: string[], now = new Date(),
 ): Prisma.EventBookingWhereInput {

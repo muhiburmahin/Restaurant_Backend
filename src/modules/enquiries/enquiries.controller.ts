@@ -53,9 +53,6 @@ import {
   updateSetMenuSchema,
   updateSuiteSchema,
 } from './enquiries.validation';
-// Value import (not `import type`): Swagger needs the DTO classes at
-// runtime — type-only imports emitted design:type Function and the
-// request bodies documented as an empty Function schema (round 12).
 import {
   CreateEnquiryDto, EnquiriesConfigDto, EnquiryQueryDto, EstimateDto,
   QuoteDto, UpdateEnquiryDto,
@@ -64,13 +61,6 @@ import { EnquiriesService } from './enquiries.service';
 
 @ApiTags('enquiries')
 @ApiErrorEnvelopeResponses()
-// Round-32C: both catalogue reads are anonymous-safe static config
-// (active suites/set menus/packages/add-ons only — no per-user data,
-// no live booking/seat state; suite capacity is the static room
-// capacity). Cached 60s like content/theme under the shared
-// 'catalogue' namespace; every admin catalogue write below busts it,
-// and the estimate endpoint re-reads prices fresh, so a stale
-// catalogue can never lock in a stale quote.
 @Controller('public')
 export class PublicEnquiriesController {
   constructor(private readonly service: EnquiriesService) {}
@@ -125,9 +115,6 @@ export class AdminEnquiriesController {
   @Get()
   @ApiOperation({ summary: 'List enquiries (type/status/assignee/overdue filters)' })
   @RequirePermissions('enquiries.read')
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
   @ApiQuery({ name: 'page', required: false, example: 1 })
   @ApiQuery({ name: 'limit', required: false, example: 20 })
   @ApiQuery({ name: 'search', required: false, example: 'EO-PD-1001' })
@@ -151,11 +138,6 @@ export class AdminEnquiriesController {
   @Patch('config')
   @ApiOperation({ summary: 'Update enquiry config' })
   @RequirePermissions('enquiries.update')
-  // Round-32C: method-level (not class) — enquiry status/quote/assign
-  // writes do not change the public catalogue. The config values are
-  // not embedded in the catalogue payloads today (the estimator reads
-  // them fresh), but bust 'catalogue' on a config change anyway so
-  // catalogue reads never lag one if they start embedding them.
   @InvalidatePublicCache('catalogue')
   updateConfig(@CurrentUser() user: AuthenticatedUser, @Body(new ZodValidationPipe(enquiriesConfigSchema)) dto: EnquiriesConfigDto) {
     return this.service.adminUpdateConfig(dto, user.id);
@@ -213,7 +195,6 @@ export class AdminEnquiriesController {
 @ApiTags('admin-private-dining')
 @ApiBearerAuth()
 @ApiErrorEnvelopeResponses()
-// Round-32C: suite/set-menu writes change public/private-dining.
 @InvalidatePublicCache('catalogue')
 @Controller('admin/private-dining')
 export class AdminPrivateDiningCatalogueController {
@@ -329,7 +310,6 @@ export class AdminPrivateDiningCatalogueController {
 @ApiTags('admin-catering')
 @ApiBearerAuth()
 @ApiErrorEnvelopeResponses()
-// Round-32C: package writes change public/catering.
 @InvalidatePublicCache('catalogue')
 @Controller('admin/catering')
 export class AdminCateringCatalogueController {
@@ -393,7 +373,6 @@ export class AdminCateringCatalogueController {
 @ApiTags('admin-enquiries')
 @ApiBearerAuth()
 @ApiErrorEnvelopeResponses()
-// Round-32C: add-on writes change both public catalogue reads.
 @InvalidatePublicCache('catalogue')
 @Controller('admin/enquiries/add-ons')
 export class AdminEnquiryAddOnsController {

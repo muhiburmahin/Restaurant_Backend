@@ -17,10 +17,6 @@ import {
   parseOptionalDateTime,
 } from './restaurant-config-shared';
 
-/**
- * Reservation/cancellation policies, taxes and fees. Moved verbatim from
- * RestaurantConfigService (round-10 split).
- */
 export class RestaurantConfigPolicies extends RestaurantConfigCollaborator {
   // ----------------------------------------------------------------- policies
   async listReservationPolicies(query: ListQueryDto) {
@@ -45,8 +41,6 @@ export class RestaurantConfigPolicies extends RestaurantConfigCollaborator {
     const min = dto.minPartySize ?? base?.minPartySize ?? 1;
     const max = dto.maxOnlinePartySize ?? base?.maxOnlinePartySize ?? 8;
     if (min > max) throw bad('minPartySize must not be greater than maxOnlinePartySize.');
-    // Round-18C: a minimum advance longer than the whole booking
-    // window makes every slot unbookable with no error anywhere.
     const windowDays = dto.bookingWindowDays ?? base?.bookingWindowDays;
     const minAdvance = dto.minAdvanceMinutes ?? base?.minAdvanceMinutes;
     if (windowDays !== undefined && minAdvance !== undefined

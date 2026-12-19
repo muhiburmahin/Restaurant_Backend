@@ -1,9 +1,3 @@
-/**
- * Round-12 failure-mode review: DB down, Stripe down, SMTP down, disk
- * full on uploads, clock skew, overlapping jobs, outbox poison events,
- * partial migrations. Each test pins the graceful error / retry /
- * no-data-loss path; defects found are marked DEFECT (round12).
- */
 import { mkdtempSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';

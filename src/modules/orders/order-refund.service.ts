@@ -1,7 +1,3 @@
-/**
- * Order-cancel refund service — refunds captured card payments for a
- * cancelled order, retrying safely when a provider step fails.
- */
 import { Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -12,16 +8,6 @@ export const ORDER_REFUND_EVENT = 'order.refund_requested';
 
 export interface OrderRefundPayload {
   orderId: string;
-  /**
-   * Legacy fields on events enqueued before round 47C. The handler
-   * ignores both: the order code is a guest credential that must
-   * not ride in payloads/logs, and the free-text cancel reason can
-   * contain guest PII — which also made anonymize's identity scan
-   * dead-letter the refund event (stranding the money, with the
-   * backfill sweep blocked by that same DEAD_LETTER row). New
-   * payloads carry neither; the handler re-reads status and
-   * cancelReason from the order row.
-   */
   code?: string;
   reason?: string;
   actorId?: string;
@@ -30,112 +16,13 @@ export interface OrderRefundPayload {
 /** DB reads/writes around the provider calls in one handler run. */
 const ORDER_REFUND_HANDLER_DB_MARGIN_MS = 30_000;
 
-/**
- * Round 45B — dedicated order-refund outbox event, closing the
- * round-44C residual: reservation deposits had an outbox refund
- * backstop, orders did not (order.cancelled is notification-only),
- * so the cancel refund loop ran inline-complete and unbounded
- * behind HTTP requests and the expire-unpaid job.
- *
- * Design mirrors the deposit pattern (reservation-deposit.service,
- * rounds 43B/44C):
- *
- * - The cancel business transaction enqueues ORDER_REFUND_EVENT
- *   when captured ORDER siblings exist, before any provider call,
- *   so a crash/504/provider failure after the cancel commits can
- *   never strand captured money on a flag alone.
- * - The handler slice loop is time-boxed: a slice only starts
- *   inside ORDER_REFUND_INLINE_BUDGET_MS (the first slice always
- *   starts, so every delivery makes progress); a remainder is
- *   deferred by enqueueing a fresh copy of the same event — a
- *   fresh event, not a throw, so deferral does not burn one of
- *   the 5 outbox attempts per batch of slices. A slice FAILURE
- *   instead throws, so the drainer's exponential backoff (and
- *   eventual dead-letter for a poison refund) applies; the
- *   redelivery covers any deferred remainder too.
- * - HTTP cancel paths (guest/admin/account, all via cancelOrder)
- *   attempt inline with HTTP_INLINE_REFUND_BUDGET_MS; a deferred
- *   or failed remainder rides the event enqueued in the cancel
- *   transaction (left PENDING — unlike deposits there is no
- *   mark-SENT step to undo, because the event is enqueued through
- *   OutboxService.enqueue, which stamps the request id but
- *   returns no event id; the drainer's later delivery is then an
- *   idempotent no-op that also reconciles the refund flag).
- * - Idempotency keys are unchanged: every slice calls
- *   payments.refund with `order-cancel:<orderId>`, scoped per
- *   payment by the payments module, so inline attempt, handler,
- *   fresh-copy deferral and redelivery can never double-refund;
- *   slices already SUCCEEDED/PENDING are excluded from the
- *   refundable remainder on every re-entry.
- * - REFUND_FAILED semantics are preserved: a failed slice sets
- *   the flag immediately (as the pre-45B inline loop did), and
- *   the delivery that finishes the slices reconciles it —
- *   REFUNDED when no provider-pending refund remains,
- *   REFUND_PENDING while one does. The reconcile update is
- *   guarded to the refund-flow flags so it never stomps the
- *   REFUND_REQUIRED_* flags the settlement paths own. (Payments
- *   finalization alone could leave REFUND_FAILED stuck: its
- *   order update is guarded on paymentStatus PAID/PARTIALLY, so
- *   once a sibling slice flipped the order to REFUNDED a later
- *   slice's success no longer touched refundStatus.)
- *
- * Handler timeout arithmetic (same accounting as 43B deposits):
- * slice-start budget + one in-flight Stripe call
- * (STRIPE_CALL_WORST_CASE_MS, 61s) + DB margin. The outbox stage
- * is deadline-capped at one 5m job timeout, so worst-case
- * overshoot is 300s + timeout <= 480s tick budget.
- */
 export const ORDER_REFUND_INLINE_BUDGET_MS = 60_000;
 export const ORDER_REFUND_HANDLER_TIMEOUT_MS =
   ORDER_REFUND_INLINE_BUDGET_MS + STRIPE_CALL_WORST_CASE_MS + ORDER_REFUND_HANDLER_DB_MARGIN_MS;
 
-/**
- * Round 45B backfill: orders cancelled BEFORE this event existed
- * can sit CANCELLED + REFUND_FAILED/REFUND_PENDING with captured
- * money and no event. payments.reconcile-stale does not cover
- * them (its refund lane only re-checks PENDING refund rows; a
- * FAILED row / no row is invisible to it). A bounded sweep in
- * the orders job path re-enqueues ORDER_REFUND_EVENT for them:
- * candidate pool and per-run enqueue cap below, only orders
- * cancelled at least ORDER_REFUND_BACKFILL_MIN_AGE_MS ago (never
- * race a just-cancelled order's inline attempt / live event),
- * and never when a PENDING/PROCESSING event already exists
- * (backstop already armed) or a DEAD_LETTER one does (poison
- * refund: owner-manual via the admin payment-refund path, not
- * an infinite re-enqueue loop). A SENT event does not block:
- * that is the flag-stuck-after-provider-pending case, which the
- * handler's reconcile step clears. Orders whose captured money
- * is fully covered by a still-PENDING provider refund are
- * skipped — the webhook / reconcile-stale PENDING lane owns
- * that flip, and the sweep re-checks on a later tick.
- *
- * Round 49C fairness: the candidate cap used to be the whole
- * scan window, so 50 oldest orders that were all blocked (live
- * or DEAD_LETTER event) or provider-PENDING-covered starved
- * every newer eligible order forever (47C residual). The sweep
- * now keyset-pages oldest-first (cancelledAt, id) in
- * candidate-cap pages until the enqueue cap fills, the pool is
- * exhausted, or ORDER_REFUND_BACKFILL_SCAN_CAP candidates have
- * been examined — the notifications flush MAX_SCANNED pattern.
- * Blocked-ness cannot be filtered in-query (OutboxEvent has no
- * relation to Order; aggregateId is a bare string) and the
- * refundable-money math is a sum Prisma cannot express, so
- * paging past ineligible rows is the schema-free fix; the
- * no-captured-payment case IS filtered in-query via the
- * payments relation. Bounds: a page carries nested
- * payments/refunds, so the scan cap is 10 pages (500 rows, ~20
- * small queries worst case per tick, enqueue-only, no provider
- * call) — 10x the old window. Residual: more than ~490
- * permanently blocked/ineligible oldest orders still starve
- * newer ones; DEAD_LETTER rows are owner-manual by design, and
- * raising the bound further trades tick cost for a backlog
- * shape that should be resolved at the dead-letter, not
- * scanned around every minute.
- */
 export const ORDER_REFUND_BACKFILL_MIN_AGE_MS = 15 * 60_000;
 /** Page size for the backfill scan (was the whole window pre-49C). */
 export const ORDER_REFUND_BACKFILL_CANDIDATE_CAP = 50;
-/** Max candidates examined per run across pages (round 49C). */
 export const ORDER_REFUND_BACKFILL_SCAN_CAP = 500;
 export const ORDER_REFUND_BACKFILL_ENQUEUE_CAP = 10;
 
@@ -150,9 +37,6 @@ export class OrderRefundService {
 
   /** Enqueue a fresh copy of the event (handler deferral / backfill). */
   async enqueueOrderRefund(payload: OrderRefundPayload): Promise<void> {
-    // Round 47C: strip to the minimal payload (see OrderRefundPayload)
-    // so a deferral copy of a legacy event does not re-persist the
-    // order code / free-text reason.
     const minimal: OrderRefundPayload = {
       orderId: payload.orderId,
       ...(typeof payload.actorId === 'string' && payload.actorId
@@ -169,12 +53,6 @@ export class OrderRefundService {
     });
   }
 
-  /**
-   * Perform a queued order-cancel refund. Idempotent per payment
-   * slice (see header). Throws on slice failure so the outbox
-   * retries with backoff; defers a budget remainder to a fresh
-   * event copy without burning an attempt.
-   */
   async processOrderRefund(
     payload: OrderRefundPayload,
     opts: { inlineBudgetMs?: number } = {},

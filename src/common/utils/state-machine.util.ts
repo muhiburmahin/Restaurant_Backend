@@ -1,12 +1,6 @@
 import { HttpStatus } from '@nestjs/common';
 import { AppError, ErrorCodes } from '../errors/app-error';
 
-/**
- * Explicit state machines + transition guards (gap-analysis addendum).
- * Domain modules define their maps here / import these and call
- * assertTransition before every status change. Invalid move = typed 409,
- * never a silent no-op.
- */
 export type TransitionMap<S extends string> = Readonly<Record<S, readonly S[]>>;
 
 export function canTransition<S extends string>(

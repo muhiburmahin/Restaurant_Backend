@@ -6,8 +6,6 @@ const base = () => ({
   DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
   JWT_ACCESS_SECRET: strong(),
 });
-/** Minimal VALID production env (round 34A: FRONTEND_URL + CORS must
- * be public https; the localhost dev defaults no longer pass). */
 const prodBase = () => ({
   ...base(),
   NODE_ENV: 'production',
@@ -147,7 +145,13 @@ describe('env validation (security fixes)', () => {
       /SMTP_HOST/,
     );
     expect(() => validateEnv({ ...base(), MAIL_FROM: 'not an email' })).toThrow(/MAIL_FROM/);
-    expect(() => validateEnv({ ...base(), S3_BUCKET: 'Bad_Bucket' })).toThrow(/S3_BUCKET/);
+    expect(() => validateEnv({ ...base(), EMAIL_HOST: 'https://smtp.gmail.com' })).toThrow(
+      /EMAIL_HOST/,
+    );
+    expect(() => validateEnv({ ...base(), EMAIL_FROM: 'not an email' })).toThrow(/EMAIL_FROM/);
+    expect(() => validateEnv({ ...base(), CLOUDINARY_CLOUD_NAME: 'bad cloud name!' })).toThrow(
+      /CLOUDINARY_CLOUD_NAME/,
+    );
     expect(() => validateEnv({ ...base(), SENTRY_DSN: 'not a url' })).toThrow(/SENTRY_DSN/);
     expect(
       validateEnv({ ...base(), SENTRY_DSN: 'https://abc123@o1.ingest.sentry.io/42' })
@@ -181,7 +185,10 @@ describe('env validation (security fixes)', () => {
       validateEnv({ ...prod, TWILIO_ACCOUNT_SID: `AC${'a'.repeat(32)}` }),
     ).toThrow(/TWILIO/);
     expect(() => validateEnv({ ...prod, SMTP_USER: 'mailer' })).toThrow(/SMTP_PASS/);
-    expect(() => validateEnv({ ...prod, STORAGE_DRIVER: 's3' })).toThrow(/S3_BUCKET/);
+    expect(() => validateEnv({ ...prod, EMAIL_USER: 'owner@gmail.com' })).toThrow(/EMAIL_PASS/);
+    expect(() => validateEnv({ ...prod, STORAGE_DRIVER: 'cloudinary' })).toThrow(
+      /CLOUDINARY_CLOUD_NAME/,
+    );
     // Complete or fully-empty integrations still boot.
     expect(
       validateEnv({
@@ -344,22 +351,20 @@ describe('env validation (security fixes)', () => {
     ).toContain('admin.example.com');
   });
 
-  it('production: S3_ENDPOINT/S3_PUBLIC_BASE_URL must be https when set', () => {
-    for (const key of ['S3_ENDPOINT', 'S3_PUBLIC_BASE_URL'] as const) {
-      expect(() =>
-        validateEnv({ ...prodBase(), [key]: 'http://s3.example.com' }),
-      ).toThrow(new RegExp(`${key} must use https`));
-      // Even a local MinIO over http is refused in production.
-      expect(() =>
-        validateEnv({ ...prodBase(), [key]: 'http://localhost:9000' }),
-      ).toThrow(new RegExp(key));
-      expect(
-        validateEnv({ ...prodBase(), [key]: 'https://s3.example.com' })[key],
-      ).toBe('https://s3.example.com');
-    }
-    // Unset/empty stays fine (local storage driver).
-    expect(validateEnv(prodBase()).S3_ENDPOINT).toBeUndefined();
-    expect(validateEnv({ ...prodBase(), S3_ENDPOINT: '' }).S3_ENDPOINT).toBeUndefined();
+  it('EMAIL_* vars resolve into SMTP_* / MAIL_FROM and validate Gmail SMTP', () => {
+    const parsed = validateEnv({
+      ...base(),
+      EMAIL_HOST: 'smtp.gmail.com',
+      EMAIL_PORT: '587',
+      EMAIL_SECURE: 'false',
+      EMAIL_USER: 'kitchen@gmail.com',
+      EMAIL_PASS: 'abcd efgh ijkl mnop',
+      EMAIL_FROM: 'Ember & Oak <kitchen@gmail.com>',
+    });
+    expect(parsed.EMAIL_HOST).toBe('smtp.gmail.com');
+    expect(parsed.SMTP_HOST).toBe('smtp.gmail.com');
+    expect(parsed.SMTP_USER).toBe('kitchen@gmail.com');
+    expect(parsed.MAIL_FROM).toBe('Ember & Oak <kitchen@gmail.com>');
   });
 
   it('production: optional public bases reject http/localhost when set', () => {
@@ -382,8 +387,10 @@ describe('env validation (security fixes)', () => {
         ...base(),
         NODE_ENV: 'test',
         FRONTEND_URL: 'http://localhost:3000',
-        S3_ENDPOINT: 'http://localhost:9000',
-        S3_PUBLIC_BASE_URL: 'http://localhost:9000/media',
+        STORAGE_DRIVER: 'cloudinary',
+        CLOUDINARY_CLOUD_NAME: 'ember-oak-test',
+        CLOUDINARY_API_KEY: '123456',
+        CLOUDINARY_API_SECRET: 'secret',
       }).NODE_ENV,
     ).toBe('test');
   });

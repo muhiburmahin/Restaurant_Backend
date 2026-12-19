@@ -1,11 +1,3 @@
-/**
- * Round-3 adversarial security review invariants (2026-12-18), plus the
- * round-4 fixes for the eight defects round 3 encoded as
- * `test.failing` (orders/reservations limiters, menu 86 permission +
- * imageUrl scheme, orders optional-auth, careers availability cap, SMS
- * stub logging, reviews phone proof). All are now ordinary passing
- * tests in the final describe block.
- */
 import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { validate } from 'class-validator';

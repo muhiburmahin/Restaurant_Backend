@@ -85,21 +85,6 @@ function effectiveDay(
   return { ...regular, label: null, isSpecialDate: false };
 }
 
-/**
- * Live open/closed + kitchen status in the restaurant timezone.
- *
- * Rules:
- * - A SpecialDate for the local date overrides the weekly OpeningHour.
- * - Venue and kitchen windows are separate; kitchen defaults to the
- *   venue window when its own times are unset.
- * - Windows crossing midnight (close <= open, e.g. 17:00-02:00) stay
- *   open past midnight; the early-morning spill is attributed to the
- *   previous local date's schedule, so 01:00 Saturday still follows
- *   Friday's hours (and Friday's special date, if any).
- * - DST is handled by Intl wall-clock conversion: the instant is
- *   converted to America/New_York wall time, then compared with the
- *   HH:MM windows. Spring-forward/fall-back need no offset maths.
- */
 export function computeOpenStatus(params: {
   now: Date;
   timezone: string;
@@ -115,12 +100,6 @@ export function computeOpenStatus(params: {
     const vOpen = parseTimeToMinutes(day.venueOpen);
     const vClose = parseTimeToMinutes(day.venueClose);
     if (vOpen === null || vClose === null) return { venue: false, kitchen: false };
-    // For yesterday's schedule only the past-midnight spill counts.
-    // For today's schedule an overnight window (17:00-02:00) covers
-    // only its evening portion today; the early-morning portion
-    // belongs to YESTERDAY's schedule and is evaluated as spill —
-    // otherwise today being overnight would mask yesterday's early
-    // close / closed special date at 01:00.
     const inTodayWindow = (start: number, end: number) =>
       end > start ? minutes >= start && minutes < end : minutes >= start;
     const venue = spillOnly
@@ -140,12 +119,6 @@ export function computeOpenStatus(params: {
   // past-midnight spill, including yesterday's special date).
   let activeDay: DayHours & { label: string | null; isSpecialDate: boolean } = today;
   if (!venue || !kitchen) {
-    // Yesterday in local time: step back 12h of absolute time from a
-    // midday-ish anchor is unreliable around DST, so derive the
-    // previous local date arithmetically from today's date string.
-    // Spill is OR-ed in per surface: yesterday's kitchen can still be
-    // open at 00:30 even when today's venue already opened at 00:00
-    // with a later kitchen start.
     const [y, m, d] = local.date.split('-').map(Number);
     const prev = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, (d ?? 1) - 1));
     const prevDate = prev.toISOString().slice(0, 10);

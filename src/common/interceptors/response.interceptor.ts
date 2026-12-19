@@ -14,11 +14,6 @@ export interface SuccessEnvelope<T> {
   requestId: string;
 }
 
-/**
- * Wrap every JSON response as { success:true, data, requestId }.
- * Streams / file downloads (StreamableFile, Buffer) pass through untouched
- * so CSV/PDF exports are never corrupted by the envelope.
- */
 @Injectable()
 export class ResponseInterceptor<T>
   implements NestInterceptor<T, SuccessEnvelope<T> | T>

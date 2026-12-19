@@ -1,5 +1,3 @@
-/** Signed-in account: profile, password change, delete-me
- * (round-11 split from AuthService). */
 import { HttpStatus } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { AppError, ErrorCodes } from '../../common/errors/app-error';
@@ -53,7 +51,6 @@ export class AuthAccount {
       where: { id: userId, deletedAt: null },
     });
     if (!user) throw AppError.notFound('Account');
-    // Round 17B: no password guessing while the account is locked.
     this.session.assertNotLocked(user);
     const ok = await verifyPassword(user.passwordHash, dto.currentPassword);
     if (!ok) {
@@ -67,8 +64,6 @@ export class AuthAccount {
         HttpStatus.UNAUTHORIZED,
       );
     }
-    // Round 17B: compare normalized — a re-normalized copy of the
-    // current password is the same password once hashed.
     if (normalizePassword(dto.newPassword) === normalizePassword(dto.currentPassword)) {
       throw new AppError(
         ErrorCodes.VALIDATION_ERROR,
@@ -104,17 +99,6 @@ export class AuthAccount {
     return { message: 'Password changed. Log in again on your devices.' };
   }
 
-  /**
-   * Self-service account deletion (DELETE auth/me, design screen 20).
-   * Password confirmation first (wrong guesses count toward the same
-   * lockout as failed logins — a stolen access token must not be able
-   * to delete, or brute-force, freely). Deletion = the shared customer
-   * anonymize: identity scrubbed everywhere it was copied, financial
-   * aggregates kept, every session revoked; the access token dies with
-   * it because AuthGuard requires deletedAt: null. Staff accounts are
-   * refused: their identity anchors audit history and an owner must
-   * deactivate them instead.
-   */
   async deleteMe(
     userId: string,
     password: string,
@@ -124,7 +108,6 @@ export class AuthAccount {
       include: { userRoles: { include: { role: true } } },
     });
     if (!user) throw AppError.notFound('Account');
-    // Round 17B: no password guessing while the account is locked.
     this.session.assertNotLocked(user);
     const ok = await verifyPassword(user.passwordHash, password);
     if (!ok) {

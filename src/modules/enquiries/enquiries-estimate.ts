@@ -14,12 +14,6 @@ export const ENQUIRIES_DEFAULTS: EnquiriesConfig = {
   slaHours: 4,
 };
 
-/**
- * Round-10: the stored config was trusted verbatim — a corrupted /
- * hand-edited row (depositPercent 9999, negative service fee/SLA)
- * flowed straight into guest quotes. Sanitize per field with
- * fallback, like every other module's JSON config.
- */
 export function sanitizeEnquiriesConfig(
   raw: Record<string, unknown>,
   defaults: EnquiriesConfig = ENQUIRIES_DEFAULTS,
@@ -65,18 +59,10 @@ export interface Estimate {
   formula: string;
 }
 
-/**
- * The one estimator maths, shared by the public estimator and the admin
- * quote builder (design rule). Pure + unit-tested.
- */
 export function computeEstimate(input: EstimateInput): Estimate {
   if (!Number.isInteger(input.guests) || input.guests < 1) {
     throw validationError('guests must be at least 1.', 'guests');
   }
-  // Round-10: sanitize every money/percent input at this single
-  // maths entry point — negative room fees/add-ons, >100% percents
-  // (deposit larger than the quote) and fractional cents previously
-  // produced impossible quotes. Duplicate add-on slugs charge once.
   const cents = (v: number | undefined) =>
     Number.isFinite(v) ? Math.max(0, Math.trunc(v as number)) : 0;
   const percent = (v: number | undefined) =>
@@ -106,9 +92,6 @@ export function computeEstimate(input: EstimateInput): Estimate {
   const minimumSpendCents = cents(input.minimumSpendCents);
   const minimumSpendShortfallCents = Math.max(0, minimumSpendCents - subtotalCents);
   const estimatedTotalCents = Math.max(subtotalCents, minimumSpendCents);
-  // Round-18C: quoteTotalCents/depositDueCents are Int columns; a
-  // 10,000-guest estimate at catalogue prices overflowed them and the
-  // create/quote died as a Prisma 500 instead of a field error.
   if (!Number.isSafeInteger(estimatedTotalCents) || estimatedTotalCents > 2_147_483_647) {
     throw validationError(
       'This estimate is too large to quote online; reduce guests or per-person price, or contact us for a bespoke quote.',

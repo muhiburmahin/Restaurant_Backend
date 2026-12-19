@@ -8,20 +8,6 @@ import {
 } from '@nestjs/swagger';
 import { ErrorCodes } from '../errors/app-error';
 
-/**
- * OpenAPI envelope documentation (round-5 completeness pass, round-12
- * frontend-contract pass: named schemas + a concrete example per status).
- *
- * Every JSON response leaves through ResponseInterceptor as
- * { success: true, data, requestId } and every error through
- * AllExceptionsFilter as
- * { success: false, statusCode, code, errorCode, message, details?,
- * requestId, path, timestamp } (errorCode aliases code; path is
- * query-stripped with guest codes masked).
- * The `data` shape is endpoint-specific and is deliberately NOT faked
- * here as a schema — SuccessEnvelopeDto documents the envelope only.
- * File downloads (StreamableFile/Buffer) bypass the success envelope.
- */
 export const SUCCESS_ENVELOPE_DESCRIPTION =
   'Success envelope: { success: true, data, requestId } ' +
   '(data shape is endpoint-specific)';
@@ -43,17 +29,6 @@ export class ValidationErrorDetailDto {
   messages!: string[];
 }
 
-/**
- * Error `details` shape 2 of 3 (round 25B): a non-validation error
- * tied to one request field, e.g. a 409 promo/gift-card conflict
- * `{ field: 'promoCode' }`, a 404 lookup `{ field: 'code' }` or a
- * 409 state conflict `{ field: 'status', status: 'COMPLETED' }`.
- * Extra context keys vary per error (status, waitlistOffered,
- * menuItemId, ...) — hence additionalProperties in the oneOf branch.
- * Validation errors never use this shape on the wire:
- * AllExceptionsFilter normalises their `{ field }` throws to the
- * ValidationErrorDetailDto[] array (shape 1).
- */
 export class FieldErrorDetailDto {
   @ApiProperty({
     example: 'promoCode',
@@ -64,18 +39,6 @@ export class FieldErrorDetailDto {
   [key: string]: unknown;
 }
 
-/**
- * Error `details` shape 3 of 3 (round 25B): a conflict/context
- * object with no single field — state-transition conflicts
- * `{ entity, from, to }` (INVALID_STATE_TRANSITION), version
- * conflicts `{ entity, currentVersion, expectedVersion }`
- * (VERSION_CONFLICT), and small context objects such as
- * `{ paymentId }` / `{ reason }`. All keys are optional and extra
- * context keys may appear (additionalProperties in the oneOf
- * branch); the branch excludes `field` so it never overlaps
- * FieldErrorDetailDto. 5xx details are stripped by the filter and
- * never reach the wire.
- */
 export class ConflictErrorDetailDto {
   @ApiPropertyOptional({
     example: 'Reservation',
@@ -244,11 +207,6 @@ export class SuccessEnvelopeDto {
 const EXAMPLE_REQUEST_ID = 'req_01J9Z8K7Q6M5N4P3R2S1T0V9W8';
 const EXAMPLE_TIMESTAMP = '2026-12-18T00:00:00.000Z';
 
-/**
- * Concrete error-envelope example for one status. Shape and code match
- * AllExceptionsFilter exactly; messages are illustrative examples of
- * that status (5xx wording is the filter's generic message verbatim).
- */
 export function errorEnvelopeExample(
   statusCode: number,
   code: string,
@@ -274,25 +232,6 @@ const successEnvelopeExample = {
   requestId: EXAMPLE_REQUEST_ID,
 };
 
-/**
- * Round 25B: RequestIdMiddleware sends x-request-id on every
- * response (echoing a valid client-supplied id, else a fresh UUID)
- * and main.ts CORS-exposes it, but no response declared it, so
- * generated clients could not read the correlation id from headers.
- * Declared on every error-envelope response below;
- * config/swagger.ts hoists the repeated block into
- * components.headers.XRequestId (and adds it to the one
- * hand-written error response, health 503) so the snapshot
- * carries a $ref instead of ~4,500 copies. Success responses
- * cannot declare it here — Nest replaces (not merges) a
- * status's headers object, so a success-envelope header would
- * clobber ETag/X-Cache/Cache-Control on public-cache 200s
- * (verified round 25B) — so round 27 added it to every
- * success/304/file-download response by post-processing in
- * config/swagger.ts, merged alongside any cache headers.
- * All 4,912 declared responses now carry it. Documentation
- * only — no runtime change.
- */
 export const REQUEST_ID_RESPONSE_HEADERS = {
   'x-request-id': {
     description:

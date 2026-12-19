@@ -1,13 +1,3 @@
-/**
- * Round 48C: anonymize must not restart the purge grace.
- * adminAnonymize soft-deletes resume assets + uploadedBy assets, but
- * it restamped deletedAt on rows that were already soft-deleted,
- * restarting the media purge sweep's 24h grace (round 47B; resume
- * assets included as a backstop) from the anonymize time instead of
- * the original soft-delete. Now deletedAt is stamped only where
- * still null, while the fileName/altText scrub still applies to
- * every matched row, already-deleted included. Mocked Prisma.
- */
 import type { PrismaService } from '../../database/prisma.service';
 import { CustomersService } from './customers.service';
 
@@ -104,7 +94,7 @@ function makePrisma() {
         { resumeUrl: 'https://example.com/jane.pdf' },
       ]),
     },
-    $executeRaw: jest.fn(async () => 1), // round 56C advisory lock
+    $executeRaw: jest.fn(async () => 1), 
     $transaction: jest.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
       cb(prisma),
     ),

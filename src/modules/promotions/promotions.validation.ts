@@ -1,20 +1,8 @@
-/**
- * Promotions validation — checks promo-code create/update and guest code-
- * check requests before they reach the service.
- */
 import { z } from 'zod';
 import {
   formatBoundValue,
   formatCharBound,
 } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring promotions.dto.ts. Every object is
- * .strict(): unknown keys are rejected with a field-level envelope
- * error (see ZodValidationPipe). Nullable fields mirror the DTO
- * `| null` types (null clears the stored value); the list query
- * re-adds the skip/take getters the service reads from PaginationDto.
- */
 
 const str = (field: string, max: number, min = 0) =>
   z

@@ -25,37 +25,6 @@ import {
 } from '../staff/staff-roles';
 import { EXPORT_TYPE_PERMISSIONS } from '../exports/exports.service';
 
-/**
- * Round-13 adversarial: permissions matrix exhaustive test.
- *
- * Every route in src/ is extracted from the TypeScript AST (not a
- * hand-maintained controller list — round 3's list already missed the
- * theme controllers) and crossed with every role through the real
- * PermissionsGuard: 286 admin routes x 7 roles. No admin route may be
- * reachable by CUSTOMER; HOST/KITCHEN/STAFF reach is pinned to exact
- * counts; owner-only (danger zone) and owner/admin-only permissions
- * are pinned to exact holder sets.
- *
- * Defects found + fixed this round:
- *  1. POST /admin/orders/:id/status accepted status=CANCELLED under
- *     orders.update alone, so HOST/KITCHEN (no orders.cancel) could
- *     cancel + auto-refund any order, bypassing the orders.cancel
- *     route. CANCELLED now requires orders.cancel in-handler.
- *  2. POST /admin/reservations/:id/status accepted CANCELLED under
- *     reservations.update alone — reservations.cancel was required by
- *     no route at all. Now enforced in-handler.
- *  3. waiveDeposit / waiveDepositForfeit / managerOverride were
- *     self-asserted flags: any reservations.update/create holder
- *     (HOST) could waive deposits/forfeits and override the no-show
- *     grace period, despite the service calling them "manager
- *     decision". New reservations.override permission (OWNER/ADMIN/
- *     MANAGER) now gates them on status + admin-create.
- *  4. packages/contracts PERMISSIONS mirror was missing
- *     menu.availability (and now carries reservations.override).
- *  5. PermissionsGuard threw a TypeError (500) on a principal whose
- *     permissions was not an array instead of failing closed (403).
- */
-
 // ------------------------------------------------------------------ AST
 interface RouteInfo {
   verb: string;

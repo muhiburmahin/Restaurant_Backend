@@ -1,9 +1,3 @@
-/**
- * Data export completeness (round 2): export used to inherit
- * adminDetail's UI caps (200 reservations/orders, 50 loyalty/consent)
- * and take:10000 caps, silently truncating. It now cursor-fetches
- * every collection in full. Mocked Prisma — no DB.
- */
 import type { PrismaService } from '../../database/prisma.service';
 import { CustomersService } from './customers.service';
 

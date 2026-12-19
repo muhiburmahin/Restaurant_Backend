@@ -1,44 +1,3 @@
-/**
- * Round 52C — anchored-clock audit across jobs/handlers.
- *
- * The jobs tick (round 40C) decides expiry/scheduled times on a
- * DB-anchored `now`; the payments deadline was fixed to anchored
- * elapsed in round 51 after raw Date.now() against an anchored
- * deadline exhausted the budget instantly. This round audited
- * every remaining mix of the instance clock with an anchored /
- * injected now. Defects fixed, each pinned below with a lagging
- * anchored now (injected now in the past vs the real clock) or
- * the mirror image:
- *
- *  1. Outbox drain stamped processedAt / retry availableAt with
- *     Math.max(Date.now(), claimStamp): with the DB ahead of the
- *     instance and a handler running longer than the backoff,
- *     availableAt landed in the DB's past and the backoff was
- *     skipped; with the instance ahead, backoff grew by the skew.
- *     Now anchored elapsed: claim stamp + real elapsed.
- *  2. Gift-card deliverDue / resendFailedDeliveries selected on
- *     the anchored now but deliverWithFreshSecret re-read
- *     new Date() for the card scheduled/expiry checks, refusing
- *     due cards (or emailing DB-expired ones) under skew. Now the
- *     advancing anchored now is threaded through. The PENDING
- *     claim lease deliberately stays on the instance clock: its
- *     updatedAt stamp is writer-instance time.
- *  3. Events expireStaleHolds freed seats on the anchored now but
- *     promoteWaitlist re-read new Date() for the startsAt check,
- *     the booked-seats predicate and the fresh hold deadline.
- *     Now the advancing anchored now is threaded through.
- *  4. Payments reconciliation stored its unconfigured-warning
- *     throttle stamp in the injected-now domain, mixing direct
- *     (instance) and anchored calls. In-memory throttles are
- *     instance-elapsed durations; it now uses Date.now() only.
- *
- * Bounded residuals (documented in jobs.service tick): TTL rows
- * written/read instance-side but purged against anchored now
- * shift by exactly the skew; in-memory budgets/throttles/cache
- * are instance-elapsed on both sides; writer-instance claim
- * leases are aged on the instance clock so they cannot be stolen
- * by the skew.
- */
 import { OutboxService } from './outbox/outbox.service';
 import { GiftCardsIssueCommands } from '../modules/gift-cards/gift-cards-issue.commands';
 import { EventsCapacityService } from '../modules/events/events-capacity.service';
@@ -88,10 +47,6 @@ describe('round52C outbox anchored-elapsed stamps', () => {
     jest.spyOn(Date, 'now').mockImplementation(() => fakeNow);
     const { service, completion } = outboxRig(dbNow);
     service.registerHandler('x.y', async () => {
-      // Handler runs 2m of real time, then fails. DB-domain failure
-      // instant is dbNow + 2m; the old max() stamp was dbNow (the
-      // instance clock, base + 2m, is still behind it), so
-      // availableAt = dbNow + 60s was already due at failure.
       fakeNow += 2 * MIN;
       throw new Error('provider down');
     });

@@ -1,5 +1,3 @@
-/** Admin CMS catalogue CRUD: content blocks, gallery, FAQs, team,
- * timeline, suppliers, press items (round-11 split). */
 import { Prisma } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import { paginate } from '../../common/dto/pagination.dto';

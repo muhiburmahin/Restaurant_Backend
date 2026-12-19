@@ -12,56 +12,6 @@ import { setApiGlobalPrefix } from '../../config/swagger';
 import { PrismaService } from '../../database/prisma.service';
 import { toErrorEnvelope } from '../../common/filters/all-exceptions.filter';
 
-/**
- * Round-16 adversarial fuzz: random malformed JSON bodies / queries /
- * path params / guest headers against EVERY public endpoint, through a
- * real Nest test app wired like src/main.ts (rawBody, bodyParser off,
- * request-id first, compression, capped JSON parser with the duplicate
- * -key/depth verify hook, urlencoded parser, /api/v1 prefix).
- *
- * The database is an empty-DB fake Prisma (reads miss, writes raise
- * Prisma P2025): a malformed request must be rejected by the parser /
- * Zod pipe / service lookup, never reach a write that "succeeds", and
- * never surface as a 500. That isolates the property under test —
- * input handling — from DB availability (round 12 owns DB-down).
- *
- * Contract asserted:
- *  - Strict tier (genuinely malformed body/query/param): status is
- *    exactly one of 400 / 404 / 409 / 429. Never 500, never 401/403
- *    (these routes are @Public), never a success.
- *  - Ignorable-input tier (unknown query params on cacheable public
- *    GETs, junk Authorization on @Public routes — both ignored by
- *    design so utm_* links and stale tokens do not break the menu):
- *    never 5xx.
- *  - No stack leak in any response: no stack frames, file paths,
- *    node_modules, Prisma internals; error bodies keep the standard
- *    envelope with statusCode echoing the HTTP status.
- *  - Deterministic: mulberry32 with a fixed seed, so a failure prints
- *    the exact case index and reproduces byte-for-byte.
- *
- * Defects found & fixed this round:
- *  - Duplicate JSON keys were ACCEPTED (last value wins): Nest's
- *    rawBody:true overwrites the useBodyParser `verify` option, so
- *    the round-11 duplicate-key/depth guard never ran in production.
- *    main.ts now boots rawBody:false with composed verify hooks that
- *    capture req.rawBody (Stripe bytes) and run the guard.
- *  - Schema-valid strings carrying U+0000 / a lone surrogate (contact
- *    message, search term, …) passed every Zod schema and reached
- *    Prisma/PostgreSQL, which cannot store either — an unmapped
- *    Prisma error, i.e. a 500 for client input. ZodValidationPipe now
- *    rejects both characters anywhere in body/query/param input.
- *  - The exception filter mapped only a subset of Prisma known-request
- *    codes; client-input codes (P2000 value too long, P2020 out of
- *    range, P2019 input error, P2023 inconsistent column data, P2029
- *    parameter limit, P2033 number too large, …) fell through to 500.
- *    They now map to 400, referenced-record codes to 404, and
- *    relation-shape codes to 409 (pinned by unit cases below).
- *
- * Two deliberate non-strict statuses are pinned separately, not fuzzed
- * into the strict set: oversized body -> 413 and unsupported
- * Content-Type -> 415 (round-8 contract, docs/api/http-status.md).
- */
-
 const SEED = 0x16f00d;
 const STRICT_STATUSES = new Set([400, 404, 409, 429]);
 const LEAK =
@@ -81,12 +31,6 @@ function rng(seed: number): () => number {
 
 type Rec = Record<string, unknown>;
 
-/**
- * Empty-database Prisma fake. Any model access returns a delegate whose
- * reads miss (null / [] / 0) and whose writes raise P2025 (record not
- * found -> 404 in the filter), so a request that slips past validation
- * still cannot produce a success or a 500 from the fake itself.
- */
 function emptyDbPrisma(): Rec {
   const notFound = (): never => {
     throw new Prisma.PrismaClientKnownRequestError('record not found', {
@@ -333,12 +277,6 @@ function junkValue(rand: () => number, depth = 0): unknown {
   return { $gt: '' }; // NoSQL-operator shape
 }
 
-/**
- * One malformed body. Valid-JSON kinds always carry an unknown key plus
- * type-confused known fields, so a strict schema 400s on the unknown
- * key and a non-strict one 400s on the confused known field; action
- * endpoints with no body schema fall through to the empty-DB 404.
- */
 function malformedBody(rand: () => number): string {
   const kind = Math.floor(rand() * 12);
   switch (kind) {
@@ -714,7 +652,6 @@ describe('round16 fuzz: public endpoints never 500 on malformed input', () => {
     }
   });
 
-
   it('DEFECT (round16): duplicate JSON keys rejected; webhook rawBody still captured', async () => {
     const dup = await raw({
       method: 'POST',
@@ -835,7 +772,6 @@ describe('round16 fuzz: public endpoints never 500 on malformed input', () => {
     expect(({} as Rec).polluted16).toBeUndefined();
     expect((Object.prototype as Rec).polluted16).toBeUndefined();
   });
-
 
   it('DEFECT (round16): client-input Prisma codes map to 400/404/409, never 500', () => {
     const known = (code: string) =>

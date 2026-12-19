@@ -78,10 +78,6 @@ export class AccountOrdersQueryDto extends ListQueryDto {
   status?: string;
 }
 
-/**
- * Account-scoped modify: same editable fields as the guest modify flow,
- * minus the phone proof — ownership is the Bearer token + userId match.
- */
 export class AccountModifyReservationDto {
   @ApiPropertyOptional({ format: 'date', example: '2026-12-20' })
   @IsOptional()

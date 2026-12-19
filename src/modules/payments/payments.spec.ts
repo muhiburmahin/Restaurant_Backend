@@ -55,10 +55,6 @@ describe('webhook dedupe / out-of-order decisions', () => {
 
   it('refund sync only after capture; before capture it is deferred, not discarded', () => {
     expect(decidePaymentEvent('PAID', 'charge.refunded', false)).toBe('APPLY_REFUND_SYNC');
-    // round2-C5: IGNORE_OUT_OF_ORDER here marked the StripeEvent
-    // processed, so an out-of-order refund/chargeback was never
-    // reprocessed. Deferring leaves it unprocessed for redelivery
-    // once the success event has applied.
     expect(decidePaymentEvent('PENDING', 'charge.refunded', false)).toBe(
       'DEFER_REFUND_UNTIL_CAPTURED',
     );

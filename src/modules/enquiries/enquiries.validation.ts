@@ -1,18 +1,7 @@
-/**
- * Enquiries validation — checks enquiry, estimate, quote and settings
- * requests before they reach the service.
- */
 import { z } from 'zod';
 import { enumSchema, listQuerySchema, strictObject } from '../../common/validation/zod-helpers';
 import { isSafeImageUrl } from '../../common/utils/security.util';
 import { SLUG_PATTERN } from '../../common/dto/validators';
-
-/**
- * Round-7 Zod schemas mirroring the enquiries DTOs (strict unknown-key
- * rejection; same bounds/messages as class-validator). Optional body
- * fields accept null/undefined like @IsOptional(); list queries re-add
- * the skip/take values services read from PaginationDto.
- */
 
 export const estimateSchema = strictObject({
   type: enumSchema(["PRIVATE_DINING", "CATERING", "EVENT_HOSTING", "CORPORATE_GIFT", "MEDIA_PRESS", "CONTACT"] as const, "type must be one of PRIVATE_DINING, CATERING, EVENT_HOSTING, CORPORATE_GIFT, MEDIA_PRESS, CONTACT"),

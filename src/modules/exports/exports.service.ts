@@ -1,112 +1,36 @@
-/**
- * Exports service — admins download restaurant data as CSV or PDF files,
- * with expiry and per-type permission checks. Exception: this file also
- * holds the DTOs, controller and module.
- */
-import {
-  Body, Controller, Get, Header, Injectable, Logger, Module, OnModuleInit,
-  Optional, Param, Post, Query, StreamableFile,
-} from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags, ApiProperty, ApiPropertyOptional, ApiParam, ApiQuery } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
-import { ApiCreatedTypedEnvelopeResponse, ApiErrorEnvelopeResponses, ApiFileDownloadResponse, ApiOkTypedEnvelopeResponse } from '../../common/decorators/api-envelope.decorator';
-import {
-  CreateExportResponseDto, ExportJobDto, ExportListResponseDto,
-} from './exports.dto';
+import { Injectable, Logger, OnModuleInit, Optional, StreamableFile } from '@nestjs/common';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 import type { ExportFormat, Prisma } from '@prisma/client';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { RequirePermissions } from '../../common/decorators/permissions.decorator';
 import { ListQueryDto, parseSort } from '../../common/dto/list-query.dto';
 import { paginate } from '../../common/dto/pagination.dto';
 import { AppError } from '../../common/errors/app-error';
-import type { AuthenticatedUser } from '../../common/utils/authenticated-user.util';
 import { PrismaService } from '../../database/prisma.service';
 import { StorageService } from '../../integrations/storage/storage.service';
 import { JobsService } from '../../common/jobs/jobs.service';
 import {
-  assertEnumFilter, validationError, writeAudit,
+  assertEnumFilter,
+  validationError,
+  writeAudit,
 } from '../audit-logs/shared.util';
 import { resolveRange } from '../reports/date-range';
 import { CSV_UTF8_BOM, csvSafeCell } from '../../common/utils/security.util';
 import { brandSlug, restaurantName } from '../../config/brand';
-import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
-import { idParamSchema } from '../../common/validation/zod-helpers';
-import {
-  createExportSchema,
-  exportQuerySchema,
-} from './exports.validation';
 
 export const EXPORT_TYPES = [
   'orders', 'reservations', 'customers', 'gift-cards', 'payments',
   'enquiries', 'reviews',
 ] as const;
 export type ExportType = (typeof EXPORT_TYPES)[number];
-/**
- * Round 56C: export types whose files carry personal identity
- * (names / emails / phones / free text about a person). Payments
- * is the only exclusion: its rows are ids, amounts and provider
- * references, no identity columns (see fetchRows — if a payments
- * column ever gains identity, it must join this list). Customer
- * anonymize invalidates every not-yet-purged export of these
- * types: an ExportJob has no subject linkage, so which files
- * contain the anonymized person cannot be known without reading
- * them (and PDF text is transliterated/truncated, so a content
- * search can miss) — fail-closed invalidation of regenerable
- * 7-day exports is the only sound bound. See CustomersPrivacy.
- */
 export const PII_EXPORT_TYPES = [
   'orders', 'reservations', 'customers', 'gift-cards',
   'enquiries', 'reviews',
 ] as const satisfies readonly ExportType[];
-/**
- * Round 56C: advisory lock serialising PII export generation
- * against the anonymize core transaction. Without it, an export
- * whose row is inserted after anonymize's invalidation statement
- * but before its commit reads pre-scrub rows (uncommitted scrub
- * is invisible) and finalizes a PII file after anonymize
- * completes. With it: export first -> anonymize waits, then
- * invalidates the COMPLETED/RUNNING job; anonymize first ->
- * export waits, then reads scrubbed rows. Payments exports do
- * not take the lock (no identity columns). Distinct from the
- * jobs tick lock (727001).
- */
 export const EXPORT_ANONYMIZE_LOCK_KEY = 727002;
 export const MAX_EXPORT_ROWS = 5000;
 export const EXPORT_EXPIRY_DAYS = 7;
-/**
- * Per-tick expiry purge cap, matching the careers/media purge batch
- * size. Round 50C: this caps files PURGED per tick (and is the scan
- * page size), not rows examined — see EXPORT_PURGE_SCAN_CAP.
- */
 export const EXPORT_PURGE_BATCH_SIZE = 500;
-/**
- * Round 50C poison-row fairness (the media round-49C pattern): max
- * candidates examined per tick across pages. The batch used to be
- * the whole scan window, so 500 permanently-failing oldest rows
- * (traversal fileUrl, S3 selected) filled every batch and starved
- * newer expired exports forever — their PII files never deleted.
- * The sweep now keyset-pages oldest-first (expiresAt, id) past
- * failed rows until EXPORT_PURGE_BATCH_SIZE files are purged, the
- * pool is exhausted, this scan cap is reached, or the deadline
- * hits. Bound: rows are tiny (id/fileUrl/expiresAt) and a failing
- * delete is a local fast-fail (traversal check, unwired-S3 503) or
- * deadline-bound on a sick filesystem, so 4 pages (2000 examined,
- * up to 1500 poison rows skipped past while still purging 500) is
- * cheap; a storage-wide failure is bounded by this cap plus the
- * deadline, never an unbounded scan. Residual: more than ~1500
- * permanently-failing oldest rows still starve newer ones — those
- * rows need operator/storage repair, not a wider scan every tick;
- * hitting the cap is logged (exports.purge_scan_cap).
- */
 export const EXPORT_PURGE_SCAN_CAP = 2000;
-/**
- * Stop starting new delete chunks after this long (checked between
- * chunks, at least one chunk always starts — the media purge
- * pattern). Local rm is fast, so the batch cap normally binds
- * first; the budget bounds a sick filesystem well inside the 5m
- * job timeout.
- */
 export const EXPORT_PURGE_BUDGET_MS = 60_000;
 
 /** CSV cell: canonical implementation in common/utils/security.util.ts. */
@@ -149,10 +73,6 @@ function assertCanAccessJob(
     // 404-shaped: do not confirm another exporter's job exists.
     throw AppError.notFound('Export');
   }
-  // Round-11: re-check the per-type permission at access time, not
-  // only at creation. A permission revoked after the export was
-  // created (or an owner-role account without the type permission)
-  // must not keep downloading the PII file for its 7-day lifetime.
   const required =
     job.type && job.type in EXPORT_TYPE_PERMISSIONS
       ? EXPORT_TYPE_PERMISSIONS[job.type as ExportType]
@@ -1025,66 +945,3 @@ export class ExportsService implements OnModuleInit {
     });
   }
 }
-
-@ApiTags('admin-exports')
-@ApiBearerAuth()
-@ApiErrorEnvelopeResponses()
-@Controller('admin/exports')
-export class ExportsController {
-  constructor(private readonly service: ExportsService) {}
-
-  @ApiCreatedTypedEnvelopeResponse(CreateExportResponseDto)
-  @Post()
-  // Synchronous generation of up to 5,000 rows + a stored file per
-  // call: bound creation well below the global default (round 19A).
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @RequirePermissions('reports.export')
-  @ApiOperation({ summary: 'Create a bounded CSV/PDF export (audited, expires in 7 days)' })
-  create(@CurrentUser() user: AuthenticatedUser, @Body(new ZodValidationPipe(createExportSchema)) dto: CreateExportDto) {
-    return this.service.create(dto, user);
-  }
-
-  @ApiOkTypedEnvelopeResponse(ExportListResponseDto)
-  @Get()
-  @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'List my export jobs' })
-  @RequirePermissions('reports.export')
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
-  @ApiQuery({ name: 'page', required: false, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, example: 20 })
-  @ApiQuery({ name: 'search', required: false, example: 'orders' })
-  @ApiQuery({ name: 'type', required: false, example: 'orders' })
-  @ApiQuery({ name: 'status', required: false, example: 'COMPLETED' })
-  list(@CurrentUser() user: AuthenticatedUser, @Query(new ZodValidationPipe(exportQuerySchema)) q: ExportQueryDto) {
-    return this.service.list(q, user);
-  }
-
-  @ApiOkTypedEnvelopeResponse(ExportJobDto)
-  @Get(':id')
-  @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({ summary: 'Export job detail' })
-  @RequirePermissions('reports.export')
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  detail(@CurrentUser() user: AuthenticatedUser, @Param('id', new ZodValidationPipe(idParamSchema)) id: string) {
-    return this.service.detail(id, user);
-  }
-
-  @ApiFileDownloadResponse()
-  @Get(':id/download')
-  @ApiOperation({ summary: 'Download a finished export file (no-store)' })
-  @RequirePermissions('reports.export')
-  @Header('Cache-Control', 'private, no-store')
-  @ApiParam({ name: 'id', example: 'clx1a2b3c0000abcd1234efgh' })
-  download(@CurrentUser() user: AuthenticatedUser, @Param('id', new ZodValidationPipe(idParamSchema)) id: string) {
-    return this.service.download(id, user);
-  }
-}
-
-@Module({
-  controllers: [ExportsController],
-  providers: [ExportsService],
-  exports: [ExportsService],
-})
-export class ExportsModule {}

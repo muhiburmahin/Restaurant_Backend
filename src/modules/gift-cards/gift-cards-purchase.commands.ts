@@ -203,11 +203,6 @@ export class GiftCardsPurchaseCommands {
           issuedGiftCardIds?: string[];
           giftRefundAppliedCents?: number;
         };
-        // Round 55B: a payload paymentId naming another guest's
-        // refunded purchase must not claw back/disable their
-        // cards under this event's aggregate. Throwing
-        // dead-letters visibly instead of silently skipping a
-        // possibly-real refund.
         if (
           aggregateId
           && !giftPurchaseAggregateMatches(
@@ -233,12 +228,6 @@ export class GiftCardsPurchaseCommands {
           payment.amountCents,
           payment.refunds.reduce((sum, r) => sum + r.amountCents, 0),
         );
-        // Round 55B numeric shape guard (providerMeta is a JSON
-        // payload): only a non-negative integer applied total —
-        // the only shape this handler writes — counts, capped at
-        // the refunded total. A negative/fractional value
-        // previously inflated the clawback delta past the actual
-        // refund into the cards' remaining balance.
         const alreadyApplied = Math.min(
           totalRefunded,
           typeof meta.giftRefundAppliedCents === 'number'

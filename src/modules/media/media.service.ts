@@ -1,7 +1,3 @@
-/**
- * Media service — admins upload, list and delete images/files safely, and
- * public files are served from here.
- */
 import {
   HttpStatus,
   Injectable,
@@ -38,12 +34,6 @@ export const ALLOWED_UPLOAD_MIMES = [
   'application/pdf',
 ] as const;
 
-/**
- * Strip embedded metadata without new dependencies (audit: EXIF/GPS in
- * uploaded photos). JPEG: drop APP1 (EXIF/XMP), APP2 (ICC), APP12 and COM
- * segments. PNG: drop eXIf/tEXt/iTXt/zTXt chunks. WebP: drop EXIF/XMP
- * chunks and fix the RIFF size. Other formats pass through unchanged.
- */
 export function stripImageMetadata(buffer: Buffer, mimeType: string): Buffer {
   try {
     if (mimeType === 'image/jpeg') return stripJpeg(buffer);
@@ -126,12 +116,6 @@ function stripWebp(buffer: Buffer): Buffer {
   return out;
 }
 
-/**
- * GIF: drop comment (0xFE), plain-text (0x01) and application (0xFF)
- * extensions — free-text/metadata carriers. Graphic-control extensions
- * (animation timing/transparency) are kept. Malformed input is returned
- * unchanged by the caller's try/catch.
- */
 function stripGif(buffer: Buffer): Buffer {
   if (buffer.length < 13 || buffer.subarray(0, 4).toString('ascii') !== 'GIF8') return buffer;
   const packed = buffer[10]!;
@@ -183,16 +167,6 @@ const EXTENSION_BY_MIME: Record<string, string> = {
   'application/pdf': 'pdf',
 };
 
-/**
- * Round 17B: filename safe for a Content-Disposition header and for
- * storage/display. Strips quotes/backslashes (header structure), CR/LF
- * and other controls (header/log injection), and unicode bidi
- * overrides/isolates + directional marks (U+202A–202E, U+2066–2069,
- * U+200E/200F, U+FEFF) — a crafted name like "photo\u202Efdp.pdf"
- * otherwise renders with a spoofed extension in download UIs.
- * Ordinary unicode letters are kept; the controller adds the RFC 5987
- * encoding + ASCII fallback.
- */
 export function safeDownloadFileName(fileName: string): string {
   const cleaned = fileName
     .replace(/["\\]/g, '')
@@ -211,53 +185,9 @@ export function isPrivateAsset(asset: { credit?: string | null; url?: string | n
   );
 }
 
-/**
- * Round 47B: grace window before a soft-deleted asset's file deletion
- * is retried and its row hard-deleted. 24h mirrors the careers
- * unclaimed-resume TTL (RESUME_ORPHAN_TTL_MS) — the shortest existing
- * file-purge precedent. The exports 7d window is a download window
- * for a file the requester still wants, which does not apply here:
- * soft-delete already stopped serving immediately (and the public
- * route's cache max-age is 1h), so the grace only needs to cover an
- * operator noticing a mistaken delete and restoring the row while
- * the file may still exist. Longer would keep privacy-anonymized
- * uploads' files on disk for no benefit.
- */
 export const MEDIA_DELETED_ASSET_GRACE_MS = 24 * 60 * 60 * 1000;
-/**
- * Per-tick purge cap, matching the careers/exports purge batch
- * size. Round 49C: this caps rows PURGED per tick (and is the
- * scan page size), not rows examined — see MEDIA_PURGE_SCAN_CAP.
- */
 export const MEDIA_PURGE_BATCH_SIZE = 500;
-/**
- * Round 49C poison-row fairness: max candidates examined per
- * tick across pages. The batch used to be the whole scan
- * window, so 500 permanently-failing oldest rows (traversal
- * publicId, S3 selected) filled every batch and starved newer
- * purgeable rows forever. The sweep now keyset-pages
- * oldest-first (deletedAt, id) past failed/skipped rows until
- * MEDIA_PURGE_BATCH_SIZE rows are purged, the pool is
- * exhausted, this scan cap is reached, or the deadline hits —
- * the notifications flush MAX_SCANNED pattern. Bound: rows are
- * tiny (id/publicId/deletedAt) and a failing delete is a local
- * fast-fail (traversal check, unwired-S3 503) or deadline-bound
- * on a sick filesystem, so 4 pages (2000 examined, up to 1500
- * poison rows skipped past while still purging 500) is cheap;
- * a storage-wide failure is bounded by this cap plus the
- * deadline, never an unbounded scan. Residual: more than ~1500
- * permanently-failing oldest rows still starve newer ones —
- * those rows need operator/storage repair, not a wider scan
- * every minute. The same starvation shape exists in the
- * careers/exports purges (out of scope this round; flagged).
- */
 export const MEDIA_PURGE_SCAN_CAP = 2000;
-/**
- * Stop starting new rows after this long (checked between rows, at
- * least one row always starts — the orders expire-unpaid pattern).
- * Local rm is fast, so the batch cap normally binds first; the
- * budget bounds a sick filesystem well inside the 5m job timeout.
- */
 export const MEDIA_PURGE_BUDGET_MS = 60_000;
 
 export interface MediaPurgeSummary {
@@ -274,11 +204,6 @@ export interface MediaPurgeSummary {
   /** Row changed under us (restored / already purged / key changed). */
   skippedChanged: number;
   deadlineHit: boolean;
-  /**
-   * Stopped at the purge or scan cap with backlog possibly
-   * remaining for later ticks (round 49C; previously just
-   * "batch was full").
-   */
   capped: boolean;
 }
 
@@ -293,8 +218,6 @@ export class MediaService implements OnModuleInit {
     @Optional() private readonly jobs?: JobsService,
   ) {}
 
-  // Round 37C pattern (careers/exports): re-init must not register
-  // the sweep twice under a fresh closure.
   private jobsInitialized = false;
 
   onModuleInit(): void {

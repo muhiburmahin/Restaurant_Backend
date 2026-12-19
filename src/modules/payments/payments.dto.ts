@@ -83,13 +83,6 @@ export class RefundListQueryDto extends ListQueryDto {
   minAmountCents?: number;
 }
 
-/**
- * Payment response DTOs (round 21B) — OpenAPI documentation of the
- * exact shapes returned by payments-intents.ts. Documentation only.
- * Enum values mirror prisma/schema.prisma (PaymentPurpose /
- * PaymentStatus), spelled out like the query DTOs above.
- */
-
 export const PAYMENT_PURPOSE_VALUES = [
   'ORDER',
   'RESERVATION_DEPOSIT',
@@ -110,15 +103,6 @@ export const PAYMENT_STATUS_VALUES = [
   'FAILED',
 ] as const;
 
-/**
- * Result of creating (or reusing) a payment intent —
- * CreateIntentResult in payments-shared.ts. There is no standalone
- * "create intent" endpoint: checkout flows (order, reservation
- * deposit, gift card, event ticket, enquiry deposit) embed this
- * shape, or a subset of it, in their own responses. Declared via
- * @ApiExtraModels on PaymentsController so the schema is available
- * to generated clients until those endpoints type their payloads.
- */
 export class PaymentIntentResponseDto {
   @ApiProperty({
     example: 'clx1a2b3c0000abcd1234efgh',
@@ -223,12 +207,6 @@ export class PaymentStatusResponseDto {
   giftCardId!: string | null;
 }
 
-/**
- * data of POST /payments/:id/confirm-status. Union by mode, flattened
- * honestly: stub mode adds demoConfirmed:true (and stub:true); real
- * Stripe mode adds providerStatus (and stub:false). Exactly one of
- * demoConfirmed / providerStatus is present.
- */
 export class ConfirmPaymentStatusResponseDto extends PaymentStatusResponseDto {
   @ApiPropertyOptional({
     enum: [true],

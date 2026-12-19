@@ -1,4 +1,3 @@
-/** Round 17C adversarial: order cross-field validation + reorder fidelity. */
 import { createOrderSchema, quoteOrderSchema } from './orders.validation';
 import { OrdersQueries } from './orders-queries';
 

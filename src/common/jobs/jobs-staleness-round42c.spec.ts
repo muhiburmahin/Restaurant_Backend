@@ -1,14 +1,3 @@
-/**
- * Round 42C: tick-staleness visibility.
- *
- * JobsStatus already exposed lastTickStartedAt/lastTickFinishedAt
- * (admin metrics), but lastTickFinishedAt advances on 'error' and
- * 'locked-out' ticks too, so a process whose ticks keep failing
- * (DB down) looked freshly ticked, and nothing said what interval
- * to judge staleness against. status() now also carries
- * intervalSeconds (configured JOBS_INTERVAL_SECONDS while running)
- * and lastSuccessfulTickFinishedAt (last outcome-'ran' tick only).
- */
 import { JobsService } from './jobs.service';
 
 type Rec = Record<string, unknown>;

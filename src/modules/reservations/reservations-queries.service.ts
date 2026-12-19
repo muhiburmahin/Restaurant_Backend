@@ -1,7 +1,3 @@
-/**
- * Reservations queries service — read-only answers: table availability,
- * booking lookup by code, and admin booking lists and notes.
- */
 import { HttpStatus } from '@nestjs/common';
 import type { Prisma, ReservationStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -35,12 +31,6 @@ import type {
   ReservationListQueryDto,
 } from './reservations.dto';
 
-/**
- * Read side of reservations: public availability, guest code lookup,
- * admin list/detail and admin note listing. Internal collaborator
- * of ReservationsService; no writes except the code-attempt limiter
- * bookkeeping inside guest verification.
- */
 export class ReservationsQueriesService {
   constructor(
     private readonly prisma: PrismaService,

@@ -1,7 +1,3 @@
-/**
- * Menu service — the front door for the menu: guests read it, admins manage
- * menus, sections, items, prices and options.
- */
 import { Injectable } from '@nestjs/common';
 import type { ListQueryDto } from '../../common/dto/list-query.dto';
 import { PrismaService } from '../../database/prisma.service';
@@ -45,8 +41,6 @@ import type {
   VariantsListQueryDto,
 } from './dto';
 
-// Public names that lived in this file before the round-10 split;
-// re-exported so existing imports (controllers, specs) are unchanged.
 export {
   ALLERGEN_FILTER_CODES,
   DIETARY_FILTER_CODES,
@@ -56,14 +50,6 @@ export {
   type PublicMenuFilters,
 } from './menu-public.queries';
 
-/**
- * MenuService — facade over the split collaborators:
- * - MenuPresenter: public item projection.
- * - MenuPublicQueries: guest menu tree + dish quick-view, filters.
- * - MenuAdminCatalogueCommands: menus/sections/categories/items.
- * - MenuAdminOptionsCommands: variants/modifiers/allergen/dietary
- *   links, schedules, reorder.
- */
 @Injectable()
 export class MenuService {
   private readonly presenter = new MenuPresenter();

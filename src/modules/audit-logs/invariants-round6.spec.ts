@@ -1,13 +1,3 @@
-/**
- * Round-6 data-integrity invariants: regression tests for the writer
- * paths scripts/verify-invariants.mjs audits.
- *  - gift balance never exceeds face value (admin adjust rejects,
- *    restores clamp instead of tripping the DB check)
- *  - promo usageLimit never drops below usedCount
- *  - admin mutations (order cancel, payment refund, waitlist remove)
- *    write an AuditLog row in the same transaction; guest/system
- *    paths without an actor write none
- */
 import { clampRestoreCents } from '../gift-cards/gift-card-money';
 import {
   GiftCardsService,

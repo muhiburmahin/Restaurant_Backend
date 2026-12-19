@@ -1,15 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-/**
- * Auth response DTOs (round 21B) — OpenAPI documentation of the exact
- * presenter output in auth-session.ts (PublicUser / AuthTokens).
- * Documentation only; nothing here runs at request time.
- *
- * Enum values mirror prisma/schema.prisma (RoleName / UserStatus);
- * they are spelled out instead of imported so the DTO file stays free
- * of a Prisma-client dependency, matching payments.dto.ts style.
- */
-
 export const ROLE_NAME_VALUES = [
   'OWNER',
   'ADMIN',
@@ -96,10 +86,6 @@ export class PublicUserDto {
   createdAt!: string;
 }
 
-/**
- * Token pair issued by register/login (nested under `tokens`) and
- * returned directly as `data` by POST /auth/refresh.
- */
 export class AuthTokensDto {
   @ApiProperty({
     description: 'Short-lived JWT access token; send as Authorization: Bearer <token>',
@@ -137,14 +123,6 @@ export class AuthSessionResponseDto {
   tokens!: AuthTokensDto;
 }
 
-/**
- * data of POST /auth/forgot-password, /auth/reset-password,
- * /auth/verify-email, /auth/resend-verification and
- * /auth/change-password. Message only — the reset/verification
- * token URLs travel exclusively in the email body, never in any
- * API response (forgot-password is deliberately identical whether
- * or not the account exists).
- */
 export class AuthMessageResponseDto {
   @ApiProperty({
     example:

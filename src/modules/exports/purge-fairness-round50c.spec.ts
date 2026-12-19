@@ -1,16 +1,3 @@
-/**
- * Round 50C: exports expiry purge poison-row fairness.
- *
- * Pre-50C the batch (500) was the whole scan window: 500
- * permanently-failing oldest rows (traversal fileUrl, S3 selected)
- * filled every batch and starved newer expired exports forever —
- * their PII files never deleted. The sweep now keyset-pages
- * oldest-first in 500-row pages until 500 files are purged, the
- * pool is exhausted, the scan cap (2000 examined) is reached, or
- * the deadline hits. The fake below implements the where/keyset/
- * take semantics the service relies on, so paging past poison rows
- * is proven, not mocked into existence.
- */
 import { Logger } from '@nestjs/common';
 import {
   EXPORT_PURGE_BATCH_SIZE,

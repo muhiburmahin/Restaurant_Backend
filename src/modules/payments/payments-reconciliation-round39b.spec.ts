@@ -1,12 +1,3 @@
-/**
- * Round 39B — stale payment / PENDING-refund reconciliation job.
- * Lost-webhook backstop: re-reads the provider object and settles
- * only through the existing CAS paths (applySucceeded/applyFailed,
- * finalizePendingRefund/failPendingRefund). Covers: stale resolved,
- * fresh/stub untouched, gateway error -> throttled alert + retry
- * next tick, concurrent webhook race, batch cap + deadline, refund
- * replay safety (unkeyed only, inside the idempotency window).
- */
 import { PaymentsService } from './payments.service';
 import {
   RECONCILE_PAYMENT_BATCH_CAP,

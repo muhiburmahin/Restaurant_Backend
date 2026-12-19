@@ -1,21 +1,3 @@
-/**
- * Anonymize vs in-flight claim race (round 39C). The scrub used to
- * update collected outbox/notification ids unconditionally, fencing
- * workers that had already claimed the row and held the payload in
- * memory: a PROCESSING outbox event was dead-lettered under its
- * handler (completion CAS failed, delivered event recorded
- * DEAD_LETTER), an event delivered after the collect scan was flipped
- * SENT -> DEAD_LETTER, and a claimed QUEUED notification was recorded
- * SKIPPED even when the flusher delivered it.
- *
- * Now: core scrub is conditional on current claim state, PROCESSING
- * payloads are scrubbed claim-preservingly in a bounded settle sweep,
- * claimed notifications are scrubbed once settled (fenced only if
- * they outlive the settle budget). Mocked Prisma — no DB. The fake
- * implements just enough where-matching (id/status/error/toAddress,
- * AND/OR, startsWith-not, insensitive equals) to exercise the CAS
- * predicates for real.
- */
 import type { PrismaService } from '../../database/prisma.service';
 import { CustomersPrivacy } from './customers-privacy';
 
@@ -139,7 +121,7 @@ function makePrisma() {
       }),
       update: jest.fn(async () => ({})),
     },
-    $executeRaw: jest.fn(async () => 1), // round 56C advisory lock
+    $executeRaw: jest.fn(async () => 1), 
     $transaction: jest.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
       cb(prisma)),
   };

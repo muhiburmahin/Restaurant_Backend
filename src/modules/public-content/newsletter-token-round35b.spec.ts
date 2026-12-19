@@ -1,9 +1,3 @@
-/**
- * Round 35B — newsletter token HMAC hygiene: purpose-derived signing
- * key, legacy raw-secret links still verify during the transition
- * (unsubscribe links live 365 days in sent email footers), secret
- * resolved from ConfigService instead of process.env.
- */
 import { createHmac } from 'crypto';
 import {
   makeNewsletterToken,

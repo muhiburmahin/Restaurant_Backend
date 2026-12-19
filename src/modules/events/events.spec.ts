@@ -1,10 +1,3 @@
-/**
- * PENDING_PAYMENT as a real DB state (migration 0003): paid create and
- * waitlist promotion set status + holdExpiresAt atomically, expiry is a
- * CAS to CANCELLED that promotes the waitlist, and payment confirmation
- * is a CAS to CONFIRMED that clears the hold. Prisma/payments are faked;
- * the assertions pin the exact where/data of each transition.
- */
 import { EventsService } from './events.service';
 
 type Rec = Record<string, unknown>;

@@ -13,14 +13,6 @@ import { RestaurantConfigService } from '../restaurant-config/restaurant-config.
 import { StaffService } from '../staff/staff.service';
 import { themeSchema } from '../theme/theme.validation';
 
-/**
- * Round-11 security re-review (post Zod/theme/cache).
- * Adversarial: Zod bypasses (prototype-pollution keys, duplicate JSON
- * keys, huge nesting, coercion via global-pipe order), public-cache
- * poisoning, theme CSS injection, compression BREACH, idempotency
- * header scoping, staff invite, export authorisation.
- */
-
 type Rec = Record<string, unknown>;
 const bodyMeta = { type: 'body', metatype: Object, data: undefined } as never;
 const queryMeta = { type: 'query', metatype: Object, data: undefined } as never;
@@ -80,12 +72,6 @@ describe('round11: global pipe order cannot coerce before Zod', () => {
   const srcRoot = join(__dirname, '..', '..');
 
   it('main.ts does not register the class-validator pipe globally', () => {
-    // Nest runs global pipes BEFORE parameter pipes, so the global
-    // class-validator pipe's @Type(() => Number)/@Transform coercions
-    // (page "0x10" -> 16, true -> 1) and its recursive plainToInstance
-    // (RangeError on deep nesting) ran before the strict Zod pipe ever
-    // saw the raw input. Every @Body/@Query parameter is Zod-piped
-    // (asserted below), so the global pipe is pure attack surface.
     const main = readFileSync(join(srcRoot, 'main.ts'), 'utf8');
     expect(main).not.toContain('useGlobalPipes');
   });

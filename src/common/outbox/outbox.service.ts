@@ -19,37 +19,12 @@ export type OutboxHandler = (event: {
   payload: unknown;
   /** Originating HTTP request id, when the enqueue happened in one. */
   requestId?: string;
-  /**
-   * Round 53B: DB-domain "now" for handler time decisions (quiet
-   * hours, stale-reminder drops, hold-expiry predicates) — the
-   * claim stamp (DB now() at claim) advanced by real elapsed time
-   * since the claim started, the same anchored-elapsed clock the
-   * drain stamps processedAt/availableAt with (round 52C) and the
-   * notifications flush reads via its nowAt() (round 41B). An
-   * advancing function, not a snapshot: a handler may run ~120s
-   * (notifications) and decide twice (second channel, post-lookup
-   * re-check), and a claim-time snapshot would judge the later
-   * decision on a clock frozen before the first send. Handlers
-   * that ignore it are unaffected (extra field, registration
-   * sites unchanged); a handler invoked directly outside drain()
-   * receives no anchor from anywhere and must fall back to the
-   * instance clock itself — drain() always supplies this.
-   */
   nowAt: () => Date;
 }) => Promise<void>;
 
 const MAX_ATTEMPTS = 5;
 /** A claimed (PROCESSING) event older than this is reclaimable (crashed worker). */
 export const OUTBOX_CLAIM_STALE_MS = 10 * 60 * 1000;
-/**
- * Default per-handler timeout so one stuck handler cannot stall
- * the drain. Round 41B: a handler whose provider worst case
- * legitimately exceeds this (notifications: bounded SMTP/SMS
- * sends) registers an explicit `timeoutMs` instead of being
- * abandoned mid-send — abandonment marks the event for retry
- * after the 1m backoff while the send is still running, which
- * only the handler's own dedupe/CAS then has to absorb.
- */
 export const OUTBOX_HANDLER_TIMEOUT_MS = 30_000;
 
 export function sanitizeOutboxError(err: unknown): string {

@@ -33,26 +33,8 @@ import {
 } from './restaurant-config-shared';
 import { storedThemeSchema } from '../theme/theme.validation';
 
-/**
- * Round-11: `site.theme` is a reserved key. The dedicated theme
- * endpoints are the only validated write path (hex colours + font
- * allowlist); the generic settings CRUD accepts arbitrary JSON, so
- * writing the theme through it bypassed that validation and the raw
- * value was then served in the public restaurant payload's settings
- * map — a CSS-injection path into every guest page. Generic
- * create/update/delete of the key is refused, and the public payload
- * re-validates the stored value before exposing it (defence against
- * a row poisoned before this fix).
- */
 export const RESERVED_SETTING_KEYS = new Set([
   'site.theme',
-  // Round-18C: these have dedicated validated config endpoints
-  // (loyalty/gift-card/enquiry admin config). The generic CRUD accepted
-  // arbitrary JSON for them, bypassing those validators, could flip
-  // isPublic to serve the raw value in the public restaurant payload,
-  // and could delete the row outright. ordering.config /
-  // notifications.config have no dedicated endpoint and stay editable
-  // here (their readers sanitize per field).
   'loyalty.config',
   'giftcards.config',
   'enquiries.config',
@@ -66,11 +48,6 @@ function assertNotReservedSettingKey(key: string): void {
   }
 }
 
-/**
- * Public restaurant payload, key/value settings, profile, locations and
- * per-location settings. Moved verbatim from RestaurantConfigService
- * (round-10 split).
- */
 export class RestaurantConfigSettings extends RestaurantConfigCollaborator {
   // ---------------------------------------------------------------- public
   async getPublicRestaurant(now = new Date()) {

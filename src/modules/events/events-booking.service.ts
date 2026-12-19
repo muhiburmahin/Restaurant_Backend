@@ -1,7 +1,3 @@
-/**
- * Events booking service — guests book event tickets, pay or cancel; admins
- * can also cancel a booking.
- */
 import type { Logger } from '@nestjs/common';
 import type { EventBooking } from '@prisma/client';
 import { codeRef, restaurantName } from '../../config/brand';
@@ -16,10 +12,6 @@ import type { BookEventDto } from './events.dto';
 import { bookedWhere, holdDeadline, seatsLeft } from './events-helpers';
 import { EventsCapacityService } from './events-capacity.service';
 
-/**
- * Booking commands: book, guest payment-intent re-issue, stub
- * confirmation and the shared cancel path. Composed by EventsService.
- */
 export class EventsBookingService {
   constructor(
     private readonly prisma: PrismaService,

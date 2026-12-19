@@ -5,12 +5,6 @@ import { AppError } from '../../common/errors/app-error';
 import { AdminGiftCardDesignsController } from './gift-cards.controller';
 import { GiftCardsService } from './gift-cards.service';
 
-/**
- * Round-3 finding 4: gift-card designs were seed-only. Admin CRUD
- * with referential-safe delete (deactivate when issued cards use the
- * design) + audit log, gated gift_cards.read / gift_cards.manage
- * like the neighbouring gift-card admin surface.
- */
 function makeService() {
   const prisma = {
     giftCardDesign: {

@@ -1,28 +1,3 @@
-/**
- * Round 54C: mutation/adversarial pass on the round 47–53 surfaces
- * (media purge, order/deposit/loyalty payload distrust, retention,
- * sweep fairness, anchored clock, notification PII/consent).
- *
- * 22 mutants were applied one at a time against the targeted
- * suites: 17 killed, 5 survived (M05 media repoint guard, M09
- * deposit prior-pending, M11 order pending netting, M12 backfill
- * DEAD_LETTER block, M21 consent withdrawnAt). The survivors were
- * mock-fidelity gaps — the targeted fakes ignored the mutated
- * query predicate — so the killing tests below use fakes that
- * honour the where/include shapes Prisma would.
- *
- * The adversarial arm found two real defects, fixed alongside:
- *  1. Handler aggregate mismatch: deposit refund/intent/forfeit,
- *     order refund, notification aggregate derivation/reminder/
- *     payment-alert and payment.succeeded all let a payload id
- *     naming another guest's row win over the event aggregateId
- *     every creation site sets. The aggregate is now authority.
- *  2. Forfeit-ledger amount shape: a negative/fractional/NaN
- *     amountCents on a deposit_forfeited outbox row inflated the
- *     refundable excess into the held portion (and the loyalty
- *     earn basis past captured). Only positive integer cents —
- *     the only shape enqueueForfeit writes — now count.
- */
 import { Logger } from '@nestjs/common';
 import { LoyaltyService } from '../modules/loyalty/loyalty.service';
 import {

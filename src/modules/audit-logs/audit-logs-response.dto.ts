@@ -1,12 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { PageMetaDto } from '../public-content/public-content-response.dto';
 
-/**
- * Audit-log response DTOs (round 24D) — OpenAPI documentation of
- * AuditLogsService (full row + actor projection, before/after
- * redacted on read). Documentation only.
- */
-
 const ID_EXAMPLE = 'clx1a2b3c0000abcd1234efgh';
 const TS = '2026-12-18T00:00:00.000Z';
 

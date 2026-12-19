@@ -1,7 +1,3 @@
-/**
- * Theme service — the website colours and fonts: guests read the active
- * theme, admins change it or apply a preset.
- */
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -46,25 +42,6 @@ export interface AdminThemePayload extends ThemePayload {
   };
 }
 
-/**
- * Round-8 admin-changeable site theme.
- *
- * Storage: one SiteSetting row (`site.theme`, group `site`, isPublic)
- * whose JSON value is the theme + `presetKey`, so the theme also shows
- * up in the generic settings list / public restaurant payload. The
- * dedicated endpoints here are the only *validated* write path — a
- * hand-edited or corrupted stored value is merged over the default and
- * re-validated on read, falling back to the house default rather than
- * serving broken CSS values to guests.
- *
- * Cache: the active theme is cached in memory after first read; every
- * write replaces the cache with the just-committed row, so
- * GET /public/theme reflects a change immediately (the controller also
- * sends `Cache-Control: no-cache`, and `version`/`updatedAt` let the
- * frontend detect changes). Single-instance cache — a multi-instance
- * deployment would need the no-cache header (already sent) or a shared
- * cache; noted rather than hidden.
- */
 @Injectable()
 export class ThemeService {
   private cache: ActiveTheme | null = null;
@@ -113,9 +90,6 @@ export class ThemeService {
       where: { key: THEME_SETTING_KEY },
     });
     const loaded = row ? this.toActive(row) : this.defaultActive();
-    // Round-18C: a slow read that started before a concurrent persist
-    // must not overwrite the newer cached theme with its stale row
-    // (the cache has no TTL, so the stale theme stuck until restart).
     if (loaded.version >= this.cachedVersion()) {
       this.cache = loaded;
     }
@@ -144,10 +118,6 @@ export class ThemeService {
       row.value && typeof row.value === 'object' && !Array.isArray(row.value)
         ? (row.value as Record<string, unknown>)
         : {};
-    // Merge over the default so a partial/legacy value still renders,
-    // then validate the whole: any invalid field (bad hex, font off the
-    // allowlist) falls back to the full default instead of leaking to
-    // the public site.
     const parsed = storedThemeSchema.safeParse({ ...DEFAULT_THEME, ...stored });
     if (!parsed.success) {
       return {
@@ -203,10 +173,6 @@ export class ThemeService {
       });
       return saved;
     });
-    // Cache bust: replace with the committed row so the very next
-    // public read serves the new theme, no restart/TTL wait. Version
-    // guard: concurrent persists completing out of order must not
-    // leave the older theme cached.
     const committed = this.toActive(row);
     if (committed.version >= this.cachedVersion()) {
       this.cache = committed;

@@ -1,11 +1,3 @@
-/**
- * Round-10 adversarial review: business-logic edge hunt.
- * Pricing/tax rounding, promo+gift+loyalty stacking, deposit modify
- * diffs, waitlist promotion fairness, event tier pricing, enquiry
- * quote math, loyalty tier thresholds, gift scheduled delivery, order
- * status transitions, reservation no-show/complete side effects.
- * Each DEFECT test failed against the pre-fix code.
- */
 import { priceOrder, type PricingInput } from '../orders/pricing';
 import { evaluatePromo, type PromoRow } from '../promotions/promo-validation';
 import {
@@ -197,8 +189,6 @@ describe('round10 waitlist promotion fairness', () => {
         // Held-hold lookup returns []; the earlier-queue lookup returns `earlier`.
         findMany: jest.fn(async ({ where }: { where: Rec }) =>
           (where.status === 'WAITING' ? earlier : [])),
-        // Round-17 fairness gate: fit predicate lives in the DB query, so
-        // emulate it — first earlier party whose size fits min..capacity.
         findFirst: jest.fn(async ({ where }: { where: Rec }) => {
           const size = where.partySize as { gte: number; lte: number };
           const hit = earlier.find(
@@ -334,8 +324,6 @@ describe('round10 event tier pricing', () => {
         aggregate: jest.fn(async ({ where }: { where: Rec }) => ({
           _sum: { quantity: where.tierId ? 0 : 9 },
         })),
-        // Round-31C: present() reads booked totals via one groupBy
-        // (9 untiered seats booked, 0 on tier t1 — same totals).
         groupBy: jest.fn(async () => [
           { eventId: 'evt1', tierId: null, _sum: { quantity: 9 } },
         ]),
@@ -697,8 +685,6 @@ describe('round10 reservation no-show / complete side effects', () => {
         })),
       },
       siteSetting: { findUnique: jest.fn(async () => null) },
-      // Round 50B: earn handler DB-derives recipient + basis
-      // (payload userId/depositCreditCents ignored).
       reservation: {
         findUnique: jest.fn(async () => ({ status: 'COMPLETED', userId: 'u1' })),
       },
@@ -791,8 +777,6 @@ describe('round10 reservation no-show / complete side effects', () => {
     expect(data.depositStatus).toBe('PAID');
     const earn = enqueued.find((e) => e.eventType === 'loyalty.earn_reservation');
     expect(earn).toBeDefined();
-    // Round 51B: ids only — the handler DB-derives the earn basis
-    // (round 50B), so depositCreditCents no longer rides along.
     expect(earn!.payload).toEqual({ reservationId: 'r1' });
   });
 

@@ -1,9 +1,3 @@
-/**
- * Reservation create account linking (round-4 S1): the verified Bearer
- * token is the only public-path link; a client-supplied userId is
- * ignored (mismatch or not). Admin create keeps the phone-matched
- * customer claim.
- */
 import { createHmac } from 'crypto';
 import { reservationLinkCandidate } from './reservations.service';
 import { verifyAccessTokenUserId } from '../orders/optional-auth';

@@ -1,17 +1,3 @@
-/**
- * Round 42C missed-window audit: gift-cards.delivery-resend.
- *
- * The resend selection used to require updatedAt >= now - 7d, so a
- * delivery whose last attempt was over 7 days ago — exactly what
- * an outage longer than a week leaves behind — was silently
- * dropped forever: paid card FAILED, recipient never emailed,
- * nothing logged. The attempt cap / backoff / terminal marker /
- * card-state checks are the real bounds; there is now no lower
- * age bound, only the 15-minute floor since the last attempt.
- *
- * The findMany fake honours the where.updatedAt bounds the service
- * actually sends, so re-adding a lower bound fails these tests.
- */
 import { GiftCardsIssueCommands } from './gift-cards-issue.commands';
 
 type Rec = Record<string, unknown>;
@@ -52,9 +38,6 @@ function rig(rows: DeliveryRow[]) {
         return false;
       }
       if (row.error?.startsWith('not-deliverable:')) return false;
-      // Round 42B: deferred (never-attempted) rows are exempt from
-      // the 15-minute floor; every other row must satisfy it. A
-      // lower age bound (gte), if re-added, applies to all rows.
       const deferred = row.error?.startsWith('deferred:') ?? false;
       for (const bound of bounds) {
         if (bound.gte && row.updatedAt < bound.gte) return false;

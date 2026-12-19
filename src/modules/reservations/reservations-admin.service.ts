@@ -1,7 +1,3 @@
-/**
- * Reservations admin service — staff actions on bookings: notes, changes,
- * confirm/seat/complete/cancel/no-show and expiring old holds.
- */
 import { HttpStatus, Logger } from '@nestjs/common';
 import type { Prisma, ReservationStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
@@ -37,13 +33,6 @@ import type {
   UpdateReservationDto,
 } from './reservations.dto';
 
-/**
- * Admin/lifecycle writes: internal staff notes, guest-detail update,
- * status transitions and unpaid-hold expiry. Internal collaborator
- * of ReservationsService; CANCELLED transitions delegate to the
- * shared cancel path in ReservationsCommandsService. Row locks, CAS
- * guards and outbox refund enqueueing are preserved exactly.
- */
 export class ReservationsAdminService {
   constructor(
     private readonly prisma: PrismaService,
@@ -53,13 +42,6 @@ export class ReservationsAdminService {
     private readonly commands: ReservationsCommandsService,
     private readonly logger: Logger,
   ) {}
-
-  // ------------------------------------------------------- admin notes
-  // ReservationNote rows are internal-only staff annotations. They are
-  // reachable exclusively through these admin methods (permission-
-  // gated in the controller); no public/guest/account serializer
-  // includes them. Note bodies are never copied into the audit log,
-  // so deleting a note actually removes its content.
 
   async addNote(
     reservationId: string,

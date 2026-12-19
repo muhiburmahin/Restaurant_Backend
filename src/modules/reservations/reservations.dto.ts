@@ -335,15 +335,6 @@ export class ResumePaymentDto {
   phone!: string;
 }
 
-/**
- * Reservation response DTOs (round 22B) — OpenAPI documentation of
- * serializeReservation (reservation-presenter.ts) and the checkout
- * wrappers around it in reservations-commands.service.ts /
- * reservation-deposit.service.ts / reservations-queries.service.ts.
- * Documentation only. Enum values mirror prisma/schema.prisma
- * (ReservationStatus / ReservationSource); depositStatus is the
- * PaymentStatus enum, reused from payments.dto.ts.
- */
 export const RESERVATION_STATUS_VALUES = [
   'PENDING', 'CONFIRMED', 'SEATED', 'COMPLETED', 'CANCELLED', 'NO_SHOW',
 ] as const;
@@ -399,14 +390,6 @@ export class ReservationResponseDto {
   @ApiProperty({ type: 'string', format: 'date-time' }) updatedAt!: string;
 }
 
-/**
- * data of POST /public/reservations and POST /admin/reservations
- * (same service path): guest view plus the deposit intent. payment
- * is the FULL PaymentIntentResponseDto shape (not a subset), or
- * null when no deposit is due / intent creation was deferred to
- * the outbox (then paymentPending is true and the guest resumes
- * via resume-payment).
- */
 export class CreateReservationResponseDto extends ReservationResponseDto {
   @ApiProperty({ type: PaymentIntentResponseDto, nullable: true })
   payment!: PaymentIntentResponseDto | null;
@@ -427,11 +410,6 @@ export class ReservationLookupResponseDto extends ReservationResponseDto {
   @ApiProperty({ type: ReservationCancellationResponseDto }) cancellation!: ReservationCancellationResponseDto;
 }
 
-/**
- * data of POST /public/reservations/:code/resume-payment. message
- * is present only when nothing is outstanding (payment null,
- * additionalDepositDueCents 0).
- */
 export class ResumeReservationPaymentResponseDto extends ReservationResponseDto {
   @ApiProperty({ type: PaymentIntentResponseDto, nullable: true })
   payment!: PaymentIntentResponseDto | null;
@@ -450,17 +428,6 @@ export class ModifyReservationResponseDto extends ReservationResponseDto {
   payment!: PaymentIntentResponseDto | null;
 }
 
-/**
- * Admin reservation response DTOs (round 24A) — OpenAPI documentation
- * of ReservationsQueries.list/getAdmin/listNotes,
- * ReservationsAdminService.update/changeStatus/addNote/deleteNote
- * (the CANCELLED status branch delegates to the shared
- * ReservationsCommandsService.cancelReservation). Documentation only.
- * List/detail/update rows are the same serializeReservation shape as
- * the guest ReservationResponseDto. Enum values mirror
- * prisma/schema.prisma (PaymentProvider / RefundStatus);
- * PaymentPurpose/PaymentStatus are reused from payments.dto.ts.
- */
 export const RESERVATION_PAYMENT_PROVIDER_VALUES = [
   'STRIPE', 'CASH', 'CARD_AT_COUNTER', 'GIFT_CARD', 'LOYALTY_POINTS', 'STUB_DEMO',
 ] as const;
@@ -468,13 +435,6 @@ export const RESERVATION_REFUND_STATUS_VALUES = [
   'PENDING', 'SUCCEEDED', 'FAILED', 'CANCELLED',
 ] as const;
 
-/**
- * Per-status facet of GET /admin/reservations, used for both
- * statusCounts (bookings) and coversByStatus (summed partySize):
- * every ReservationStatus key is always present (zero-filled),
- * scoped to the location/date/area/search filters but NOT the
- * status filter.
- */
 export class ReservationStatusFacetDto {
   @ApiProperty({ type: 'integer', example: 2 }) PENDING!: number;
   @ApiProperty({ type: 'integer', example: 14 }) CONFIRMED!: number;
@@ -528,11 +488,6 @@ export class AdminReservationPaymentRefundDto {
   @ApiProperty({ type: 'string', format: 'date-time' }) updatedAt!: string;
 }
 
-/**
- * Payment row on the admin reservation detail (presentPayment: full
- * Payment row minus providerMeta; attempts are not loaded on this
- * route, so there is no attempts key).
- */
 export class AdminReservationPaymentDto {
   @ApiProperty({ example: 'clx1a2b3c0000abcd1234efgh' }) id!: string;
   @ApiProperty({ enum: PAYMENT_PURPOSE_VALUES, example: 'RESERVATION_DEPOSIT' }) purpose!: (typeof PAYMENT_PURPOSE_VALUES)[number];
@@ -571,12 +526,6 @@ export class ReservationRefundResultDto {
   @ApiPropertyOptional({ description: 'Present only when the refund carries a note (e.g. stub mode, idempotent replay)' }) note?: string;
 }
 
-/**
- * data of POST /admin/reservations/:id/status. Every transition
- * carries the deposit outcome (non-zero mainly on NO_SHOW/CANCELLED);
- * freeCancellation/message/refunds are present ONLY on a CANCELLED
- * transition (shared cancel path), absent otherwise.
- */
 export class AdminReservationStatusResponseDto extends ReservationResponseDto {
   @ApiProperty({ type: 'integer', example: 0, description: 'Deposit kept (forfeited) by this transition' }) depositForfeitCents!: number;
   @ApiProperty({ type: 'integer', example: 0, description: 'Deposit refunded (or queued) by this transition' }) depositRefundCents!: number;
@@ -586,12 +535,6 @@ export class AdminReservationStatusResponseDto extends ReservationResponseDto {
   @ApiPropertyOptional({ type: [ReservationRefundResultDto], description: 'CANCELLED only: refunds attempted inline (empty when none due or deferred to the outbox)' }) refunds?: ReservationRefundResultDto[];
 }
 
-/**
- * data of GET /admin/reservations/:id/notes: standard paginated
- * shape plus the legacy notes/notesCount/latestNote keys (notes is
- * the same page as items; latestNote is the newest note overall,
- * not just on this page).
- */
 export class ReservationNoteListResponseDto {
   @ApiProperty({ example: 'clx1a2b3c0000abcd1234efgh' }) reservationId!: string;
   @ApiProperty({ type: [ReservationNoteResponseDto] }) items!: ReservationNoteResponseDto[];
@@ -607,19 +550,6 @@ export class DeleteReservationNoteResponseDto {
   @ApiProperty({ example: 'clx1a2b3c0000abcd1234efgh', description: 'The deleted note id' }) id!: string;
 }
 
-/**
- * Guest cancel + availability response DTOs (round 25A) — OpenAPI
- * documentation of ReservationsCommandsService.cancelByCode (shared
- * cancelReservation) and ReservationsQueriesService.availability.
- * Documentation only.
- */
-
-/**
- * data of POST /public/reservations/:code/cancel: the guest
- * reservation view (status CANCELLED) plus the deposit outcome.
- * Unlike the admin status response, freeCancellation/message/refunds
- * are always present here.
- */
 export class CancelReservationResponseDto extends ReservationResponseDto {
   @ApiProperty({ type: 'integer', example: 0, description: 'Deposit refunded (or queued for refund)' })
   depositRefundCents!: number;

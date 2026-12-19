@@ -1,51 +1,22 @@
-/**
- * Loyalty service — guests earn and spend points; admins set the rules,
- * tiers and member balances. Exception: this file also holds the DTOs,
- * controllers and module.
- */
-import {
-  Body, Controller, Get, HttpCode, HttpStatus, Injectable, Logger, Module,
-  OnModuleInit, Optional, Param, Patch, Post, Query,
-} from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { formatCents } from '../../common/utils/money.util';
-import { ApiBearerAuth, ApiOperation, ApiTags, ApiProperty, ApiPropertyOptional, ApiParam, ApiQuery } from '@nestjs/swagger';
-import { ApiCreatedTypedEnvelopeResponse, ApiErrorEnvelopeResponses, ApiOkTypedEnvelopeResponse } from '../../common/decorators/api-envelope.decorator';
-import {
-  AdjustLoyaltyResponseDto,
-  LoyaltyMemberDetailResponseDto,
-  LoyaltyMemberListResponseDto,
-  LoyaltyRulesResponseDto,
-  LoyaltyTransactionListResponseDto,
-  MyLoyaltyResponseDto,
-  RedeemQuoteResponseDto,
-} from './loyalty-response.dto';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ArrayMaxSize, IsArray, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Prisma, type LoyaltyTier } from '@prisma/client';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { RequirePermissions } from '../../common/decorators/permissions.decorator';
-import { Public } from '../../common/decorators/public.decorator';
-import { AuthenticatedOnly } from '../../common/decorators/authenticated-only.decorator';
 import { ListQueryDto, parseSort } from '../../common/dto/list-query.dto';
 import { paginate } from '../../common/dto/pagination.dto';
 import { AppError } from '../../common/errors/app-error';
 import { JobsService } from '../../common/jobs/jobs.service';
 import { OutboxService } from '../../common/outbox/outbox.service';
-import type { AuthenticatedUser } from '../../common/utils/authenticated-user.util';
 import { PrismaService } from '../../database/prisma.service';
 import { restaurantTimezone } from '../../config/brand';
 import {
-  getSetting, putSetting, validationError, writeAudit,
+  getSetting,
+  putSetting,
+  validationError,
+  writeAudit,
 } from '../audit-logs/shared.util';
-import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe';
-import { idParamSchema } from '../../common/validation/zod-helpers';
-import {
-  adjustLoyaltySchema,
-  loyaltyConfigSchema,
-  membersQuerySchema,
-  plainListQuerySchema,
-  redeemQuoteSchema,
-} from './loyalty.validation';
 
 export interface LoyaltyConfig {
   earnPointsPerDollar: number;
@@ -69,21 +40,6 @@ export const LOYALTY_DEFAULTS: LoyaltyConfig = {
   ],
 };
 
-/**
- * Round 41C: bounded birthday catch-up. The job ticks every minute,
- * but if it (or the whole API) is down on a member's birthday the
- * reward was previously lost for that year. Each run now also
- * covers the previous 7 restaurant-timezone celebration dates, so
- * an outage of up to a week still grants the missed reward.
- * 7 days matches the codebase's other bounded windows (gift-card
- * issue lookback, scheduled-order horizon, payment-reconciliation
- * alert) and covers a long weekend plus a holiday closure without
- * turning January into a sweep of last year's birthdays: anything
- * older than 7 days is deliberately not granted. Dedupe is still
- * the per-year BIRTHDAY transaction (see grantBirthdayRewards), so
- * normal daily running never double-grants — the extra dates are
- * no-op rescans for members already rewarded.
- */
 export const BIRTHDAY_CATCH_UP_DAYS = 7;
 
 export interface BirthdayWindowDate {
@@ -96,16 +52,6 @@ function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-/**
- * Celebration dates covered by one run: today plus the previous
- * `catchUpDays` dates, oldest first. Input is the restaurant-
- * timezone (New York) calendar date; Date.UTC normalisation handles
- * month/year wrap (e.g. Jan 3 minus 7 days = Dec 27, previous year)
- * and leap Februaries. Dates are celebration dates, so a Feb-29
- * birthday in a non-leap year is represented by Mar 1 (handled in
- * birthdayRewardYearFor / the SQL Feb-29 clause), never by a
- * non-existent Feb 29.
- */
 export function birthdayCelebrationWindow(
   year: number,
   month: number,
@@ -124,18 +70,6 @@ export function birthdayCelebrationWindow(
   return dates;
 }
 
-/**
- * Which reward year a member matched by the window belongs to, or
- * null if their birth month/day has no celebration date in it.
- * Year-boundary rule: the reward year is the year OF THE
- * CELEBRATION DATE, not of the run. A Dec 31, 2026 birthday caught
- * up on Jan 3, 2027 grants "Birthday reward 2026" — deduped against
- * any on-the-day 2026 grant and never consuming the Dec 2027
- * reward. A Jan birthday caught up later in January grants the
- * current year. Feb-29 members celebrate Mar 1 in non-leap years,
- * so their reward year is that Mar 1's year; in leap years Feb 29
- * itself must be in the window.
- */
 export function birthdayRewardYearFor(
   birthMonth: number,
   birthDay: number,
@@ -163,17 +97,9 @@ export function pointsForSpend(eligibleCents: number, earnPointsPerDollar = 1): 
 
 const TIER_RANK: Record<LoyaltyTier, number> = { MEMBER: 0, REGULAR: 1, VIP: 2 };
 
-/**
- * Round-10: inverted/duplicated tier ladders previously made
- * everyone VIP (or stranded members) depending on array order.
- */
 export function isValidTierLadder(
   tiers: Array<{ name: LoyaltyTier; minLifetimePoints: number }>,
 ): boolean {
-  // Partial ladders are a supported admin choice (e.g. MEMBER+VIP
-  // only); what is never valid is a duplicate rung, a MEMBER rung
-  // above 0, a non-MEMBER rung at 0, or thresholds that do not
-  // strictly increase with rank (inverted ladder = everyone VIP).
   if (tiers.length === 0 || tiers.length > 3) return false;
   const byName = new Map(tiers.map((t) => [t.name, t.minLifetimePoints]));
   if (byName.size !== tiers.length) return false;
@@ -517,8 +443,6 @@ export class LoyaltyService implements OnModuleInit {
       },
       redeemableValueCents:
         Math.floor(account.pointsBalance / config.redeemPoints) * config.redeemValueCents,
-      // Round 17: a zero balance is a full block away (0 % block is
-      // 0, which read as "no points needed").
       pointsToNextReward:
         account.pointsBalance > 0 &&
         account.pointsBalance % config.redeemPoints === 0
@@ -974,124 +898,3 @@ export class LoyaltyService implements OnModuleInit {
     return next;
   }
 }
-
-@ApiTags('loyalty')
-@ApiErrorEnvelopeResponses()
-@Controller('public/loyalty')
-export class PublicLoyaltyController {
-  constructor(private readonly service: LoyaltyService) {}
-
-  @Public()
-  @ApiOkTypedEnvelopeResponse(LoyaltyRulesResponseDto)
-  @Get('rules')
-  @ApiOperation({
-    summary: 'Loyalty rules for guests: earn/redeem/welcome/birthday values and tier ladder (no account needed)',
-  })
-  rules() {
-    return this.service.publicRules();
-  }
-}
-
-@ApiTags('loyalty')
-@ApiBearerAuth()
-@ApiErrorEnvelopeResponses()
-@Controller('account/loyalty')
-export class AccountLoyaltyController {
-  constructor(private readonly service: LoyaltyService) {}
-
-  @AuthenticatedOnly()
-  @ApiOkTypedEnvelopeResponse(MyLoyaltyResponseDto)
-  @Get()
-  @ApiOperation({ summary: 'My loyalty balance, tier and rules' })
-  mine(@CurrentUser() user: AuthenticatedUser) {
-    return this.service.myAccount(user.id);
-  }
-
-  @AuthenticatedOnly()
-  @ApiOkTypedEnvelopeResponse(LoyaltyTransactionListResponseDto)
-  @Get('transactions')
-  @ApiOperation({ summary: 'My loyalty point transactions' })
-  // Round 29A: parameter examples for OpenAPI/Swagger UI only (schema,
-  // enum and required still come from the DTO/@Param; values mirror
-  // the Zod query/param schemas).
-  @ApiQuery({ name: 'page', required: false, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, example: 20 })
-  @ApiQuery({ name: 'search', required: false, example: 'earned' })
-  transactions(@CurrentUser() user: AuthenticatedUser, @Query(new ZodValidationPipe(plainListQuerySchema)) q: ListQueryDto) {
-    return this.service.myTransactions(user.id, q);
-  }
-
-  @AuthenticatedOnly()
-  @HttpCode(HttpStatus.OK)
-  @ApiOkTypedEnvelopeResponse(RedeemQuoteResponseDto)
-  @Post('redeem-quote')
-  @ApiOperation({ summary: 'Quote the value of redeeming points' })
-  redeemQuote(@CurrentUser() user: AuthenticatedUser, @Body(new ZodValidationPipe(redeemQuoteSchema)) dto: RedeemQuoteDto) {
-    return this.service.redeemQuote(user.id, dto.points);
-  }
-}
-
-@ApiTags('admin-loyalty')
-@ApiBearerAuth()
-@ApiErrorEnvelopeResponses()
-@Controller('admin/loyalty')
-export class AdminLoyaltyController {
-  constructor(private readonly service: LoyaltyService) {}
-
-  @ApiOkTypedEnvelopeResponse(LoyaltyRulesResponseDto)
-  @Get('config')
-  @ApiOperation({ summary: 'Loyalty config (earn/redeem rates, tiers)' })
-  @RequirePermissions('loyalty.read')
-  getConfig() {
-    return this.service.getConfig();
-  }
-
-  @ApiOkTypedEnvelopeResponse(LoyaltyRulesResponseDto)
-  @Patch('config')
-  @ApiOperation({ summary: 'Update loyalty config' })
-  @RequirePermissions('loyalty.adjust')
-  updateConfig(@CurrentUser() user: AuthenticatedUser, @Body(new ZodValidationPipe(loyaltyConfigSchema)) dto: LoyaltyConfigDto) {
-    return this.service.adminUpdateConfig(dto, user.id);
-  }
-
-  @ApiOkTypedEnvelopeResponse(LoyaltyMemberListResponseDto)
-  @Get('members')
-  @ApiOperation({ summary: 'List loyalty members (admin)' })
-  @RequirePermissions('loyalty.read')
-  @ApiQuery({ name: 'page', required: false, example: 1 })
-  @ApiQuery({ name: 'limit', required: false, example: 20 })
-  @ApiQuery({ name: 'search', required: false, example: 'ava' })
-  @ApiQuery({ name: 'tier', required: false, example: 'VIP' })
-  members(@Query(new ZodValidationPipe(membersQuerySchema)) q: MembersQueryDto) {
-    return this.service.adminMembers(q);
-  }
-
-  @ApiOkTypedEnvelopeResponse(LoyaltyMemberDetailResponseDto)
-  @Get('members/:userId')
-  @ApiOperation({ summary: 'Loyalty member detail (admin)' })
-  @RequirePermissions('loyalty.read')
-  @ApiParam({ name: 'userId', example: 'clx1a2b3c0009abcd1234efgh' })
-  member(@Param('userId', new ZodValidationPipe(idParamSchema)) userId: string) {
-    return this.service.adminMember(userId);
-  }
-
-  @ApiCreatedTypedEnvelopeResponse(AdjustLoyaltyResponseDto)
-  @Post('members/:userId/adjust')
-  @ApiOperation({ summary: 'Adjust a member point balance (audited, reason required)' })
-  @RequirePermissions('loyalty.adjust')
-  @ApiParam({ name: 'userId', example: 'clx1a2b3c0009abcd1234efgh' })
-  adjust(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('userId', new ZodValidationPipe(idParamSchema)) userId: string,
-    @Body(new ZodValidationPipe(adjustLoyaltySchema)) dto: AdjustLoyaltyDto,
-  ) {
-    return this.service.adminAdjust(userId, dto, user.id);
-  }
-}
-
-@Module({
-  controllers: [PublicLoyaltyController, AccountLoyaltyController, AdminLoyaltyController],
-  providers: [LoyaltyService],
-  exports: [LoyaltyService],
-})
-export class LoyaltyModule {}

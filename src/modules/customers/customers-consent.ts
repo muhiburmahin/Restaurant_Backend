@@ -1,5 +1,3 @@
-/** Consent-record writes shared by admin update and account
- * preferences (round-11 split). */
 import { Prisma, type ConsentType } from '@prisma/client';
 
 export async function recordConsent(

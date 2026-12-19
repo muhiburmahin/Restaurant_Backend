@@ -1,32 +1,8 @@
 import { HttpStatus } from '@nestjs/common';
 import { AppError, ErrorCodes } from '../errors/app-error';
 
-/**
- * Validation for the request headers this API actually reads
- * (round 8). Header values land in database keys, lookup comparisons
- * and logs, so each one gets an explicit format instead of "any
- * string up to the parser limit":
- *
- *   - x-request-id: charset-validated in RequestIdMiddleware
- *     (invalid values are replaced with a fresh UUID, never echoed).
- *   - Idempotency-Key: validateIdempotencyKey() below, enforced by
- *     IdempotencyInterceptor on @Idempotent routes.
- *   - x-reservation-phone / x-waitlist-phone: guest lookup phones,
- *     validateGuestPhoneHeader() below, enforced by the two guest
- *     lookup controllers.
- *   - Authorization: format-checked by AuthGuard (Bearer token).
- * Error messages never echo the offending header value (a phone number
- * is PII; an idempotency key is a replay credential).
- */
-
 export const MAX_IDEMPOTENCY_KEY_LENGTH = 128;
 
-/**
- * Idempotency-Key format: 1–128 chars, starting alphanumeric, then
- * letters/digits and `. _ ~ : -`. Covers UUIDs, ULIDs and prefixed
- * client keys (`order-2026-…`) while rejecting whitespace/control/
- * punctuation soup that would make a poor database key.
- */
 const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._~:-]{0,127}$/;
 
 export function isValidIdempotencyKey(key: string): boolean {

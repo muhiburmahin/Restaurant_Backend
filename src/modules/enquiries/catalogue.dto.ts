@@ -6,14 +6,6 @@ import {
 import { EnquiryType } from '@prisma/client';
 import { SLUG_PATTERN } from '../../common/dto/validators';
 
-/**
- * Admin catalogue DTOs (Round-3 audit finding 4): private-dining
- * suites, set menus, catering packages and enquiry add-ons were
- * seed-only. Create DTOs require the fields the public estimator
- * needs; update DTOs are partial (undefined = unchanged, null clears
- * a nullable column).
- */
-
 const SLUG_MESSAGE =
   'slug must use lowercase letters, numbers and single hyphens (for example "hearth-suite")';
 

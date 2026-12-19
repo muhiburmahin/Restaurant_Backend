@@ -1,16 +1,5 @@
-/**
- * Notifications validation — checks message-template, test-send and log-
- * filter requests before they reach the service.
- */
 import { z } from 'zod';
 import { enumSchema, listQuerySchema, strictObject } from '../../common/validation/zod-helpers';
-
-/**
- * Round-7 Zod schemas mirroring the notifications DTOs (strict unknown-key
- * rejection; same bounds/messages as class-validator). Optional body
- * fields accept null/undefined like @IsOptional(); list queries re-add
- * the skip/take values services read from PaginationDto.
- */
 
 export const upsertTemplateSchema = strictObject({
   key: z.string({ required_error: "key is required", invalid_type_error: "key must be a string" }).max(100, { message: "key must be at most 100 characters" }),

@@ -1,8 +1,3 @@
-/**
- * Promo rules — pure maths that decides if a promo code can be used and how
- * much discount it gives. This is business logic, not input checking; input
- * checks are in promotions.validation.ts.
- */
 import { divideRoundHalfUp, formatCents } from '../../common/utils/money.util';
 import { normalizeCode } from '../../common/utils/security.util';
 import { localDateOf } from '../reservations/reservation-engine';
@@ -53,15 +48,6 @@ export function percentDiscountCents(subtotalCents: number, percentOff: number):
 
 const money = formatCents;
 
-/**
- * Promo validation rules (pure; the service maps rejections to the
- * error envelope). Money is integer cents; PERCENT discounts round
- * half-up to the cent (unified with orders/pricing.ts) and respect
- * maxDiscountCents; FIXED_AMOUNT never exceeds
- * the subtotal; FREE_DELIVERY waives the delivery fee only.
- * Validation never consumes usage — order placement increments
- * usedCount inside its transaction.
- */
 export function evaluatePromo(
   promo: PromoRow | null,
   input: { subtotalCents: number; deliveryFeeCents?: number },

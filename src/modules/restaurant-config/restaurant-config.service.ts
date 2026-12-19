@@ -1,8 +1,3 @@
-/**
- * Restaurant-config service — the front door for restaurant setup: profile,
- * locations, hours, policies, tables and settings. The detailed steps live
- * in the restaurant-config-*.ts helper files.
- */
 import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.schema';
@@ -43,12 +38,6 @@ import { RestaurantConfigHours } from './restaurant-config-hours';
 import { RestaurantConfigPolicies } from './restaurant-config-policies';
 import { RestaurantConfigTables } from './restaurant-config-tables';
 
-/**
- * Restaurant configuration facade. Public API unchanged; implementation
- * lives in the settings / hours / policies / tables collaborators
- * (round-10 split), which share location resolution via
- * restaurant-config-shared.ts.
- */
 @Injectable()
 export class RestaurantConfigService {
   private readonly settings: RestaurantConfigSettings;
@@ -75,9 +64,6 @@ export class RestaurantConfigService {
 
   async getPublicRestaurant(now = new Date()) {
     const restaurant = await this.settings.getPublicRestaurant(now);
-    // Round 21C: browser checkout needs the Stripe publishable key.
-    // Only that public-safe key is exposed (never secret/webhook),
-    // and only when real payments are actually configured.
     return {
       ...restaurant,
       ...publicPaymentsConfig({
